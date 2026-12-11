@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
+from app.core.config import get_settings
 from tests.conftest import onboard
 
 
@@ -39,3 +40,10 @@ def test_dashboard_cursor_only_returns_newer_events(client: TestClient) -> None:
 
 def test_dashboard_state_requires_authentication(client: TestClient) -> None:
     assert client.get("/api/v1/dashboard/state").status_code == 401
+
+
+def test_dashboard_state_reports_whether_the_simulator_is_enabled(client: TestClient, monkeypatch) -> None:
+    onboard(client, template_key="kiriana")
+    assert client.get("/api/v1/dashboard/state").json()["simulator_enabled"] is True
+    monkeypatch.setattr(get_settings(), "demo_simulator_enabled", False)
+    assert client.get("/api/v1/dashboard/state").json()["simulator_enabled"] is False

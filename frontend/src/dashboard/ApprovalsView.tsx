@@ -108,7 +108,7 @@ export function ApprovalsView({
                       Raised {formatDateTime(approval.created_at)}
                     </p>
                   </div>
-                  {status === 'pending' && (
+                  {(status === 'pending' || status === 'failed') && (
                     <div className="flex shrink-0 gap-2">
                       <Button
                         size="sm"
@@ -125,7 +125,7 @@ export function ApprovalsView({
                         onClick={() => void decide(approval, 'approve')}
                         icon={<CheckCircle2 size={15} />}
                       >
-                        Approve
+                        {status === 'failed' ? 'Try again' : 'Approve'}
                       </Button>
                     </div>
                   )}

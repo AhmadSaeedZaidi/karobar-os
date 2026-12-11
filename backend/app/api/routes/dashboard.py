@@ -21,6 +21,7 @@ from app.api.schemas import (
     ModuleOut,
     StatsOut,
 )
+from app.core.config import get_settings
 from app.db.repositories import (
     approval_repo,
     channel_repo,
@@ -90,4 +91,5 @@ def dashboard_state(
         approvals=[ApprovalOut(**approval_payload(approval)) for approval in approvals],
         conversations=conversation_items,
         cursor=cursor,
+        simulator_enabled=get_settings().demo_simulator_enabled,
     )

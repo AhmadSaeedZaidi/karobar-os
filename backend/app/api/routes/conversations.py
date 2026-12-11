@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException, Query, status
 from app.api.deps import CurrentBusiness, SessionDep
 from app.api.payloads import message_payload
 from app.api.schemas import MessageOut, MessagesResponse
-from app.db.repositories import conversation_repo, message_repo
+from app.db.repositories import conversation_repo, media_repo, message_repo
 
 router = APIRouter(tags=["conversations"])
 
@@ -21,4 +21,10 @@ def conversation_messages(
     if conversation is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found")
     messages = message_repo.list_for_conversation(session, conversation.id, limit)
-    return MessagesResponse(messages=[MessageOut(**message_payload(message)) for message in messages])
+    items: list[MessageOut] = []
+    for message in messages:
+        asset = None
+        if message.media_asset_id is not None:
+            asset = media_repo.get(session, business.id, message.media_asset_id)
+        items.append(MessageOut(**message_payload(message, asset)))
+    return MessagesResponse(messages=items)

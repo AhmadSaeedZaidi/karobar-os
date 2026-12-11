@@ -48,6 +48,11 @@ class Settings(BaseSettings):
     demo_whatsapp_phone_number: str = ""
     demo_whatsapp_phone_number_id: str = ""
     demo_whatsapp_access_token: str = ""
+    live_whatsapp_phone_number: str = ""
+    live_whatsapp_phone_number_id: str = ""
+    live_whatsapp_access_token: str = ""
+    live_whatsapp_waba_id: str = ""
+    live_whatsapp_attach_open: bool = False
     demo_simulator_enabled: bool = True
     approval_stock_threshold: int = 25
 

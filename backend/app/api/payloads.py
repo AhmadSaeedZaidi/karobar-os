@@ -79,13 +79,24 @@ def record_payload(record: Record) -> dict[str, Any]:
     }
 
 
-def message_payload(message: Message) -> dict[str, Any]:
+def media_payload(asset: MediaAsset) -> dict[str, Any]:
+    return {
+        "id": asset.id,
+        "mime_type": asset.mime_type,
+        "size_bytes": asset.size_bytes,
+        "extracted_text": asset.extracted_text,
+        "structured_json": asset.structured_json,
+    }
+
+
+def message_payload(message: Message, media: MediaAsset | None = None) -> dict[str, Any]:
     return {
         "id": message.id,
         "direction": message.direction,
         "body": message.body,
         "message_type": message.message_type,
         "media_asset_id": message.media_asset_id,
+        "media": media_payload(media) if media is not None else None,
         "created_at": message.created_at,
     }
 
@@ -130,13 +141,4 @@ def conversation_payload(
         "status": conversation.status,
         "last_message_at": conversation.last_message_at,
         "last_message": last_message,
-    }
-
-
-def media_payload(asset: MediaAsset) -> dict[str, Any]:
-    return {
-        "id": asset.id,
-        "mime_type": asset.mime_type,
-        "size_bytes": asset.size_bytes,
-        "storage_key": asset.storage_key,
     }

@@ -193,6 +193,7 @@ class DashboardState(BaseModel):
     approvals: list[ApprovalOut]
     conversations: list[ConversationOut]
     cursor: int
+    simulator_enabled: bool
 
 
 class RecordOut(BaseModel):
@@ -222,12 +223,21 @@ class UpdateRecordRequest(BaseModel):
     data: dict[str, Any] | None = None
 
 
+class MediaOut(BaseModel):
+    id: int
+    mime_type: str
+    size_bytes: int
+    extracted_text: str
+    structured_json: dict[str, Any] | None
+
+
 class MessageOut(BaseModel):
     id: int
     direction: str
     body: str
     message_type: str
     media_asset_id: int | None
+    media: MediaOut | None = None
     created_at: datetime
 
 
