@@ -16,10 +16,12 @@ from app.services.agent.tools.common import (
     find_item_record,
     has_field,
     inventory_module,
+    item_record_key,
     orders_module,
     receipts_module,
 )
 from app.services.agent.tools.stock import queue_stock_approval
+from app.services.approvals.orders import ORDER_STATUS_PENDING, order_info
 from app.services.events import emit
 
 CREATE_ORDER_SCHEMA = {
@@ -67,8 +69,6 @@ def create_order(context: ToolContext, arguments: dict[str, Any]) -> dict[str, A
     if failure is not None:
         return failure
     threshold = get_settings().approval_stock_threshold
-    if any(line["qty"] > threshold for line in lines):
-        return queue_order_approval(session, business, inventory, lines, threshold, customer_name)
     priced = all(line["price"] is not None for line in lines)
     total = round(sum(float(line["line_total"]) for line in lines), 2) if priced else None
     today = datetime.now(UTC).date().isoformat()
@@ -94,6 +94,24 @@ def create_order(context: ToolContext, arguments: dict[str, Any]) -> dict[str, A
         "note": notes,
     }
     receipt_module = receipts_module(session, business.id)
+    if any(line["qty"] > threshold for line in lines):
+        return queue_order_approval(
+            session,
+            business,
+            inventory,
+            lines,
+            threshold,
+            customer_name,
+            orders=orders,
+            receipts=receipt_module,
+            order_no=order_no,
+            receipt_no=receipt_no,
+            total=total,
+            payment_method=payment_method,
+            placed_at=today,
+            items=order_data["items"],
+            note=notes,
+        )
     receipt_recorded = False
     try:
         order = record_repo.create(
@@ -231,6 +249,7 @@ def build_order_lines(
             lines.append(
                 {
                     "record_id": record.id,
+                    "key": item_record_key(record),
                     "sku": str(data.get("sku") or sku),
                     "name": str(data.get("name") or record.title),
                     "qty": qty,
@@ -273,18 +292,62 @@ def queue_order_approval(
     lines: list[dict[str, Any]],
     threshold: int,
     customer_name: str,
+    *,
+    orders: Module | None = None,
+    receipts: Module | None = None,
+    order_no: str = "",
+    receipt_no: str = "",
+    total: float | None = None,
+    payment_method: str = "cash",
+    placed_at: str = "",
+    items: list[dict[str, Any]] | None = None,
+    note: str = "",
 ) -> dict[str, Any]:
     parts = [f"{line['qty']} {line['name']}" for line in lines]
     summary = f"Order for {customer_name} takes {', '.join(parts)}"
     deltas = [
         {
-            "sku": line["sku"],
+            "sku": line["key"],
             "name": line["name"],
             "delta": -line["qty"],
             "unit": line["unit"],
         }
         for line in lines
     ]
+    order = None
+    if orders is not None:
+        order = record_repo.create(
+            session,
+            commit=True,
+            business_id=business.id,
+            module_key=orders.key,
+            title=f"{customer_name} - {order_no}",
+            status=ORDER_STATUS_PENDING,
+            data_json={
+                "order_no": order_no,
+                "customer_name": customer_name,
+                "items": items or [],
+                "total": total,
+                "placed_at": placed_at,
+                "note": note,
+                "approval_status": ORDER_STATUS_PENDING,
+            },
+        )
+    order_details: dict[str, Any] = {}
+    if order is not None and orders is not None:
+        order_details = order_info(
+            order_id=order.id,
+            order_no=order_no,
+            receipt_no=receipt_no,
+            customer_name=customer_name,
+            order_module_key=orders.key,
+            receipts_module_key=receipts.key if receipts is not None else "",
+            total=total,
+            payment_method=payment_method,
+            placed_at=placed_at,
+            items=items or [],
+            note=note,
+        )
     approval = queue_stock_approval(
         session,
         business,
@@ -294,12 +357,17 @@ def queue_order_approval(
         module_key=inventory.key,
         deltas=deltas,
         threshold=threshold,
+        flags={"order": order_details} if order_details else None,
     )
     return {
         "status": "pending_approval",
         "approval_id": approval.id,
+        "order_id": order.id if order is not None else None,
+        "order_no": order_no,
         "threshold": threshold,
-        "reason": f"an order of more than {threshold} units needs the owner's approval",
+        "reason": (
+            f"the order is waiting for the owner's approval because it takes more than {threshold} units"
+        ),
         "items": [
             {
                 "name": line["name"],

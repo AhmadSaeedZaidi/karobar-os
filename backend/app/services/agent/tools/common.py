@@ -65,23 +65,31 @@ def find_item_record(
     name: str,
 ) -> Record | None:
     candidates = module_records(session, business_id, module_key)
-    sku_key = (sku or "").strip().lower()
-    name_key = (name or "").strip().lower()
+    sku_key = (sku or "").strip().casefold()
+    name_key = (name or "").strip().casefold()
     if sku_key:
         for record in candidates:
-            value = str((record.data_json or {}).get("sku") or "").strip().lower()
+            value = str((record.data_json or {}).get("sku") or "").strip().casefold()
             if value and value == sku_key:
                 return record
     if name_key:
         for record in candidates:
-            value = str((record.data_json or {}).get("name") or record.title or "").strip().lower()
+            value = str((record.data_json or {}).get("name") or record.title or "").strip().casefold()
             if value and value == name_key:
                 return record
-        for record in candidates:
-            value = str((record.data_json or {}).get("name") or record.title or "").strip().lower()
-            if value and name_key in value:
-                return record
+        matches = [
+            record
+            for record in candidates
+            if name_key in str((record.data_json or {}).get("name") or record.title or "").strip().casefold()
+        ]
+        if len(matches) == 1:
+            return matches[0]
     return None
+
+
+def item_record_key(record: Record) -> str:
+    data = record.data_json or {}
+    return str(data.get("sku") or data.get("name") or record.title or "").strip()
 
 
 def as_int(value: Any, default: int = 0) -> int:

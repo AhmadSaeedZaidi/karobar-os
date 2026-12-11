@@ -29,6 +29,7 @@ MAX_ROUNDS = 5
 MAX_TOKENS = 1024
 MAX_EVENT_DETAIL = 500
 REPEATED_TOOL_ERROR = "this exact tool call was already made in this reply, so it was not run again"
+SINGLE_RUN_TOOLS = ("create_order", "send_whatsapp", "handover_to_human")
 FINAL_ROUND_TOOL_ERROR = (
     "no more tool calls are allowed in this reply, answer the customer now with what you already know"
 )
@@ -93,6 +94,7 @@ def _run(
     reply = ""
     reached_cap = False
     executed: set[tuple[str, str]] = set()
+    ran: set[str] = set()
     for round_index in range(MAX_ROUNDS):
         response = provider.complete(system, list(turns), tools, MAX_TOKENS)
         blocks = list(response.content or [])
@@ -121,6 +123,7 @@ def _run(
                 name,
                 arguments,
                 executed,
+                ran,
                 final_round=round_index == MAX_ROUNDS - 1,
                 session=session,
                 business=business,
@@ -172,6 +175,7 @@ def _run_tool(
     name: str,
     arguments: dict[str, Any],
     executed: set[tuple[str, str]],
+    ran: set[str],
     *,
     final_round: bool,
     session: Session,
@@ -184,9 +188,13 @@ def _run_tool(
     key = (name, json.dumps(arguments, sort_keys=True, ensure_ascii=False, default=str))
     if key in executed:
         return {"error": REPEATED_TOOL_ERROR}
+    if name in SINGLE_RUN_TOOLS and name in ran:
+        return {"error": f"{name} already ran in this turn, so it was not run again"}
     if final_round:
         return {"error": FINAL_ROUND_TOOL_ERROR}
     executed.add(key)
+    if name in SINGLE_RUN_TOOLS:
+        ran.add(name)
     return execute_tool(
         name,
         ToolContext(

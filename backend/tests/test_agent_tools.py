@@ -350,7 +350,10 @@ def test_create_order_queues_an_approval_for_a_large_order(session) -> None:
         {"sku": "BULK-1", "name": "Bulk Rice 5kg", "delta": -100, "unit": "bag"}
     ]
     assert inventory_qty(session, business, "Bulk Rice 5kg") == 500
-    assert len(record_repo.list(session, business.id, "orders", limit=50)) == 2
+    orders = record_repo.list(session, business.id, "orders", limit=50)
+    assert len(orders) == 3
+    pending = [row for row in orders if row.status == "pending_approval"]
+    assert len(pending) == 1
 
 
 def test_create_order_merges_duplicate_lines_of_the_same_item(session) -> None:
@@ -532,3 +535,56 @@ def test_update_record_queues_an_approval_for_a_large_qty_change(session) -> Non
     )
 
     assert small["record"]["data"]["qty"] == 26
+
+
+def test_adjust_stock_refuses_an_ambiguous_item_name(session) -> None:
+    business = build_business(session, "Demo Kiriana", "demo-kiriana-ambiguous")
+    contact, conversation, message = build_chat(session, business)
+    context = tool_context(session, business, contact, conversation, message)
+    record_repo.create(
+        session,
+        business_id=business.id,
+        module_key="inventory",
+        title="Basmati Rice 5kg",
+        status="in_stock",
+        data_json={"sku": "AMB-1", "name": "Basmati Rice 5kg", "qty": 20, "unit": "bag"},
+    )
+    record_repo.create(
+        session,
+        business_id=business.id,
+        module_key="inventory",
+        title="Brown Rice 5kg",
+        status="in_stock",
+        data_json={"sku": "AMB-2", "name": "Brown Rice 5kg", "qty": 30, "unit": "bag"},
+    )
+
+    result = execute_tool(
+        "adjust_stock",
+        context,
+        {"sku": "Rice 5kg", "delta": -5, "reason": "spoiled bags"},
+    )
+
+    assert result["status"] == "pending_approval"
+    assert inventory_qty(session, business, "Basmati Rice 5kg") == 20
+    assert inventory_qty(session, business, "Brown Rice 5kg") == 30
+
+
+def test_a_queued_stock_approval_carries_the_exact_item_key(session) -> None:
+    business = build_business(session, "Demo Kiriana", "demo-kiriana-exact-key")
+    contact, conversation, message = build_chat(session, business)
+    context = tool_context(session, business, contact, conversation, message)
+
+    result = execute_tool(
+        "adjust_stock",
+        context,
+        {"sku": "white sugar", "delta": 80, "reason": "supplier delivery"},
+    )
+
+    assert result["status"] == "pending_approval"
+    approval = session.exec(select(Approval)).one()
+    assert approval.payload_json["sku"] == "KIR-1003"
+
+    outcome = execute_approval(session, business, approval, "owner")
+
+    assert outcome["status"] == "executed"
+    assert inventory_qty(session, business, "White Sugar 1kg (demo item)") == 120

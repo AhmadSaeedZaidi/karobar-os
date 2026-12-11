@@ -623,7 +623,9 @@ def test_an_approval_that_is_already_executing_cannot_be_claimed(session: Any) -
     assert stored.status == "executing"
 
 
-def test_a_stale_executing_approval_is_reclaimed(session: Any) -> None:
+def test_a_stale_executing_approval_is_not_run_again_but_can_be_approved_again(
+    session: Any,
+) -> None:
     business = build_business(session, "demo-kiriana-approvals-stale")
     approval = build_approval(session, business, "custom", {"note": "stuck"})
     approval.status = "executing"
@@ -631,12 +633,20 @@ def test_a_stale_executing_approval_is_reclaimed(session: Any) -> None:
     session.add(approval)
     session.commit()
 
-    result = execute_approval(session, business, approval, "owner")
+    first = execute_approval(session, business, approval, "owner")
 
-    assert result["status"] == "executed"
+    assert first["status"] == "error"
+    assert first["error_code"] == "approval_conflict"
     stored = approval_repo.get(session, business.id, approval.id)
     assert stored is not None
-    assert stored.status == "approved"
+    assert stored.status == "failed"
+
+    second = execute_approval(session, business, stored, "owner")
+
+    assert second["status"] == "executed"
+    approved = approval_repo.get(session, business.id, approval.id)
+    assert approved is not None
+    assert approved.status == "approved"
 
 
 def test_two_concurrent_approvals_of_the_same_row_execute_the_action_once(

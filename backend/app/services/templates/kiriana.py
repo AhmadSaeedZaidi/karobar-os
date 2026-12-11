@@ -67,7 +67,12 @@ KIRIANA = TemplateSpec(
                 field("customer_name", "Customer", "text", required=True),
                 field("items", "Items", "items"),
                 field("total", "Total", "money"),
-                field("status", "Status", "select", options=["new", "confirmed", "packed", "delivered"]),
+                field(
+                    "status",
+                    "Status",
+                    "select",
+                    options=["new", "pending_approval", "confirmed", "packed", "delivered", "cancelled"],
+                ),
                 field("placed_at", "Placed on", "date"),
                 field("note", "Note", "note"),
             ],

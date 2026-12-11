@@ -15,13 +15,18 @@ from app.db.repositories import (
     record_repo,
 )
 from app.models import Approval, Business, Message, Record, WhatsappChannel
+from app.services.approvals.errors import ApprovalFailure
 from app.services.approvals.lifecycle import (
     CONFLICT_ERROR_CODE,
+    STALE_EXECUTION_ERROR,
     STATUS_APPROVED,
     STATUS_FAILED,
     claim_approval,
+    fail_stale_execution,
     finalize_approval,
+    is_stale_execution,
 )
+from app.services.approvals.orders import complete_order, order_from_payload
 from app.services.approvals.registry import (
     ApprovalHandler,
     get_handler,
@@ -204,6 +209,48 @@ def _handle_stock_adjustment(
     actor: str,
 ) -> dict[str, Any]:
     payload = _payload(approval)
+    try:
+        return _apply_stock_deltas(session, business, payload)
+    except ApprovalFailure as exc:
+        _rollback(session)
+        return _error("stock_adjustment", str(exc))
+
+
+def _create_new_item(
+    session: Session,
+    business: Business,
+    module_key: str,
+    delta: dict[str, Any],
+    key: str,
+    tracks_status: bool,
+) -> Record:
+    sku_value = str(delta.get("sku") or key).strip()
+    name_value = str(delta.get("name") or "").strip() or sku_value
+    title = str(delta.get("title") or "").strip() or sku_value
+    data: dict[str, Any] = {"sku": sku_value, "name": name_value}
+    unit = delta.get("unit")
+    if unit:
+        data["unit"] = str(unit)
+    rate = _to_float(delta.get("rate"))
+    if rate is not None:
+        data["price"] = rate
+    status = _stock_status(0.0, 0.0) if tracks_status else "new"
+    return record_repo.create(
+        session,
+        commit=False,
+        business_id=business.id,
+        module_key=module_key,
+        title=title,
+        status=status,
+        data_json=data,
+    )
+
+
+def _apply_stock_deltas(
+    session: Session,
+    business: Business,
+    payload: dict[str, Any],
+) -> dict[str, Any]:
     module_key = str(payload.get("module_key") or payload.get("module") or DEFAULT_STOCK_MODULE).strip()
     deltas = payload.get("deltas")
     if deltas is None:
@@ -211,26 +258,30 @@ def _handle_stock_adjustment(
     if deltas is None and (payload.get("sku") or payload.get("item") or payload.get("name")):
         deltas = [payload]
     if not isinstance(deltas, list) or not deltas:
-        return _error("stock_adjustment", "no stock deltas were queued for this approval")
+        raise ApprovalFailure("no stock deltas were queued for this approval")
     records = _module_records(session, business.id, module_key)
     tracks_status = _module_has_status(session, business.id, module_key)
+    new_item = bool(payload.get("new_item"))
     applied: list[dict[str, Any]] = []
     for delta in deltas:
         if not isinstance(delta, dict):
-            return _error("stock_adjustment", "a stock delta was not a valid object")
+            raise ApprovalFailure("a stock delta was not a valid object")
         key = str(delta.get("sku") or delta.get("item") or delta.get("name") or "").strip()
         if not key:
-            return _error("stock_adjustment", "a stock delta did not name an item")
+            raise ApprovalFailure("a stock delta did not name an item")
         raw_delta = delta.get("delta")
         if raw_delta is None:
             raw_delta = delta.get("qty")
         value = _to_float(raw_delta)
         if value is None or value == 0:
-            return _error("stock_adjustment", f"the stock delta for {key} did not carry a non zero quantity")
+            raise ApprovalFailure(f"the stock delta for {key} did not carry a non zero quantity")
         record = _match_record(records, key)
         if record is None:
-            return _error("stock_adjustment", f"no inventory item with that name exists: '{key}'")
-        data = dict(record.data_json)
+            if not new_item:
+                raise ApprovalFailure(f"no inventory item with that name exists: '{key}'")
+            record = _create_new_item(session, business, module_key, delta, key, tracks_status)
+            records.append(record)
+        data = dict(record.data_json or {})
         before = _to_float(data.get("qty"))
         before = before if before is not None else 0.0
         after = before + value
@@ -256,8 +307,7 @@ def _handle_stock_adjustment(
                 "qty_after": after,
             }
         )
-    session.commit()
-    return {
+    result: dict[str, Any] = {
         "status": "applied",
         "kind": "stock_adjustment",
         "module_key": module_key,
@@ -265,6 +315,11 @@ def _handle_stock_adjustment(
         "reason": str(payload.get("reason") or ""),
         "applied": applied,
     }
+    order = order_from_payload(payload)
+    if order:
+        result["order"] = complete_order(session, business, order)
+    session.commit()
+    return result
 
 
 def _handle_record_change(
@@ -456,6 +511,17 @@ def _execute_claimed_approval(
             "error": "the approval could not be claimed for execution",
         }
     if not claimed:
+        if is_stale_execution(approval):
+            result = {
+                "status": "error",
+                "kind": kind,
+                "error": STALE_EXECUTION_ERROR,
+                "error_code": CONFLICT_ERROR_CODE,
+            }
+            fail_stale_execution(session, business, approval, STALE_EXECUTION_ERROR)
+            _store_outcome(session, business, approval_id, "error", result)
+            _emit_outcome(session, business, approval_id, actor, title, summary, kind, "error", result)
+            return result
         return {
             "status": "error",
             "kind": kind,

@@ -13,6 +13,12 @@ from app.services.approvals.lifecycle import (
     finalize_approval,
     reject_approval,
 )
+from app.services.approvals.orders import (
+    ORDER_PAYLOAD_KEY,
+    ORDER_STATUS_CANCELLED,
+    ORDER_STATUS_CONFIRMED,
+    ORDER_STATUS_PENDING,
+)
 from app.services.approvals.registry import (
     ApprovalHandler,
     get_handler,
@@ -24,6 +30,10 @@ from app.services.approvals.registry import (
 __all__ = [
     "ApprovalHandler",
     "CONFLICT_ERROR_CODE",
+    "ORDER_PAYLOAD_KEY",
+    "ORDER_STATUS_CANCELLED",
+    "ORDER_STATUS_CONFIRMED",
+    "ORDER_STATUS_PENDING",
     "STALE_EXECUTION_SECONDS",
     "STATUS_APPROVED",
     "STATUS_EXECUTING",

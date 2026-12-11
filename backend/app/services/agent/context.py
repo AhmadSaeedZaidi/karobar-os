@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, datetime
 from typing import Any
 
@@ -12,28 +13,37 @@ from app.models import Business, Conversation, Message
 HISTORY_LIMIT = 12
 SAMPLE_RECORDS_PER_MODULE = 5
 MAX_SAMPLE_LENGTH = 300
+CONTEXT_CLOSE_TAG = re.compile(r"</\s*business_context", re.IGNORECASE)
+
+
+def neutralize_context_tags(value: str) -> str:
+    return CONTEXT_CLOSE_TAG.sub(r"<\/business_context", value)
 
 
 def build_business_context(session: Session, business: Business) -> str:
     lines = [
-        f"Business name: {business.name}",
+        f"Business name: {neutralize_context_tags(business.name)}",
         f"Today's date: {datetime.now(UTC).date().isoformat()}",
         "Modules:",
     ]
     for module in module_repo.list_for_business(session, business.id):
         described = ", ".join(
-            f"{field.get('key')} ({field.get('type')})"
+            f"{neutralize_context_tags(str(field.get('key')))} ({neutralize_context_tags(str(field.get('type')))})"
             for field in module.fields_json or []
             if isinstance(field, dict)
         )
-        lines.append(f"- {module.key}: {module.title} | fields: {described}")
+        lines.append(
+            f"- {neutralize_context_tags(module.key)}: {neutralize_context_tags(module.title)} "
+            f"| fields: {described}"
+        )
         records = record_repo.list(session, business.id, module.key, limit=SAMPLE_RECORDS_PER_MODULE)
         for record in records:
             payload = json.dumps(record.data_json or {}, ensure_ascii=False, default=str)
             if len(payload) > MAX_SAMPLE_LENGTH:
                 payload = payload[:MAX_SAMPLE_LENGTH] + "..."
             lines.append(
-                f"  * id={record.id} title={record.title} status={record.status} data={payload}"
+                f"  * id={record.id} title={neutralize_context_tags(record.title)} "
+                f"status={neutralize_context_tags(record.status)} data={neutralize_context_tags(payload)}"
             )
     return "\n".join(lines)
 

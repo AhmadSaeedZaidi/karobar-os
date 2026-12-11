@@ -18,11 +18,25 @@ from app.services.approvals.lifecycle import (
     finalize_approval,
     reject_approval,
 )
+from app.services.approvals.orders import cancel_order, order_from_payload
 from app.services.events import emit
 
 router = APIRouter(tags=["approvals"])
 
 EVENT_DECIDED = "approval.decided"
+
+
+def _cancel_order(session: Session, business: Business, approval: Approval) -> None:
+    info = order_from_payload(approval.payload_json)
+    if not info:
+        return
+    try:
+        cancel_order(session, business, info)
+    except Exception:
+        try:
+            session.rollback()
+        except Exception:
+            pass
 
 
 def _mark_failed(session: Session, business: Business, approval: Approval, message: str) -> None:
@@ -80,13 +94,15 @@ def decide_approval(
     if payload.decision == "reject":
         if not reject_approval(session, business, approval, note or None):
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Approval has already been decided")
+        _cancel_order(session, business, approval)
         _emit_decided(session, business, approval, "rejected", note)
         return DecisionResponse(approval=ApprovalOut(**approval_payload(approval)), result={})
     result = dispatch.run_approval(session, business, approval)
     if not isinstance(result, dict):
         result = {"status": "error", "error": "the approval executor did not return a result"}
     if result.get("error_code") == CONFLICT_ERROR_CODE:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Approval is already being executed")
+        detail = str(result.get("error") or "Approval is already being executed")
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
     if result.get("status") != "executed" and approval.status not in (STATUS_APPROVED, STATUS_FAILED):
         _mark_failed(
             session,

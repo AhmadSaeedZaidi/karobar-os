@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import and_, or_, update
+from sqlalchemy import update
 from sqlmodel import Session
 
 from app.models import Approval, Business
@@ -18,6 +18,10 @@ DECIDED_STATUSES = (STATUS_APPROVED, STATUS_REJECTED)
 STALE_EXECUTION_SECONDS = 300
 CONFLICT_ERROR_CODE = "approval_conflict"
 NOTE_MAX_LENGTH = 2000
+STALE_EXECUTION_ERROR = (
+    "the outcome of this approval is unknown because the process stopped while the action was "
+    "running, so check the records before approving it again"
+)
 
 
 def _now() -> datetime:
@@ -40,7 +44,6 @@ def claim_approval(
     if approval_id is None:
         return False
     now = _now()
-    stale_before = now - timedelta(seconds=STALE_EXECUTION_SECONDS)
     values: dict[str, Any] = {"status": STATUS_EXECUTING, "decided_at": now}
     if note:
         values["decision_note"] = note[:NOTE_MAX_LENGTH]
@@ -49,16 +52,46 @@ def claim_approval(
         .where(
             Approval.id == approval_id,
             Approval.business_id == business.id,
-            or_(
-                Approval.status.in_(CLAIMABLE_STATUSES),
-                and_(
-                    Approval.status == STATUS_EXECUTING,
-                    Approval.decided_at.is_not(None),
-                    Approval.decided_at < stale_before,
-                ),
-            ),
+            Approval.status.in_(CLAIMABLE_STATUSES),
         )
         .values(**values)
+    )
+    changed = _changed_rows(session, statement)
+    session.commit()
+    return changed == 1
+
+
+def is_stale_execution(approval: Approval) -> bool:
+    if str(approval.status or "") != STATUS_EXECUTING:
+        return False
+    decided_at = approval.decided_at
+    if decided_at is None:
+        return False
+    if decided_at.tzinfo is None:
+        decided_at = decided_at.replace(tzinfo=UTC)
+    return decided_at < _now() - timedelta(seconds=STALE_EXECUTION_SECONDS)
+
+
+def fail_stale_execution(
+    session: Session,
+    business: Business,
+    approval: Approval,
+    message: str = STALE_EXECUTION_ERROR,
+) -> bool:
+    approval_id = approval.id
+    if approval_id is None:
+        return False
+    statement = (
+        update(Approval)
+        .where(
+            Approval.id == approval_id,
+            Approval.business_id == business.id,
+            Approval.status == STATUS_EXECUTING,
+        )
+        .values(
+            status=STATUS_FAILED,
+            result_json={"status": "error", "kind": approval.kind, "error": message},
+        )
     )
     changed = _changed_rows(session, statement)
     session.commit()

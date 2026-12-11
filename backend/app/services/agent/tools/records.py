@@ -8,7 +8,7 @@ from app.core.config import get_settings
 from app.db.repositories import module_repo, record_repo
 from app.models import Business, Module
 from app.services.agent.tools.base import ToolContext
-from app.services.agent.tools.common import as_int, has_field
+from app.services.agent.tools.common import as_int, has_field, inventory_module
 from app.services.agent.tools.stock import queue_stock_approval
 from app.services.events import emit
 
@@ -65,6 +65,7 @@ def queue_qty_approval(
     title: str,
     summary: str,
     extra: dict[str, Any] | None = None,
+    new_item: bool = False,
 ) -> dict[str, Any]:
     delta: dict[str, Any] = {"sku": key, "name": key, "delta": change}
     if extra:
@@ -78,6 +79,7 @@ def queue_qty_approval(
         module_key=module.key,
         deltas=[delta],
         threshold=threshold,
+        flags={"new_item": True} if new_item else None,
     )
     return {
         "status": "pending_approval",
@@ -164,12 +166,16 @@ def create_record(context: ToolContext, arguments: dict[str, Any]) -> dict[str, 
         change = as_int(data.get("qty"), 0)
         if abs(change) > threshold:
             key = str(data.get("sku") or data.get("name") or title).strip()
-            extra: dict[str, Any] = {}
+            extra: dict[str, Any] = {"title": title}
+            name = str(data.get("name") or "").strip()
+            if name:
+                extra["name"] = name
             if data.get("unit"):
                 extra["unit"] = str(data.get("unit"))
             rate = data.get("price")
             if isinstance(rate, (int, float)) and not isinstance(rate, bool):
                 extra["rate"] = rate
+            inventory = inventory_module(session, business.id)
             return queue_qty_approval(
                 session,
                 business,
@@ -180,6 +186,7 @@ def create_record(context: ToolContext, arguments: dict[str, Any]) -> dict[str, 
                 title=f"Large stock change needs approval: {key}",
                 summary=f"New {module.title} record with {change} in stock",
                 extra=extra,
+                new_item=inventory is not None and module.key == inventory.key,
             )
     record = record_repo.create(
         session,
