@@ -1,56 +1,122 @@
 # Karobar OS on the VPS
 
-The application is served from `https://paoffice.duckdns.org/karobar`. It runs as one uvicorn
-process on this server, behind Caddy, next to an unrelated application that already owns the
-domain root.
+The application runs on an Oracle Cloud VPS and is served from `https://karobaros.duckdns.org`.
+It is one uvicorn process behind Caddy, and it is deployed by a GitHub Actions workflow on every
+push to `main`.
 
 ## What runs where
 
 | Piece | Where | Detail |
 | --- | --- | --- |
-| FastAPI and the React bundle | `127.0.0.1:8001` | one uvicorn worker, started by systemd |
-| Caddy | the public entry point | routes `/karobar` to port 8001, everything else stays where it is |
+| FastAPI and the React bundle | `127.0.0.1:8001` | one uvicorn worker, started by systemd as the user `karobar` |
+| Caddy | the public entry point | the site `karobaros.duckdns.org` proxies to port 8001, and `/karobar` on `paoffice.duckdns.org` redirects to it |
 | PostgreSQL 16 | `127.0.0.1:5432` | holds the multi-tenant tables |
 | Media files | Amazon S3, `eu-north-1` | private bucket, reached by the backend with its own credentials |
 
 The server has 954 MB of RAM and Python 3.12. One worker keeps the process inside that budget.
-There is no Node on the server, so the frontend is built on a workstation and copied over.
-
-## The path prefix
-
-Caddy strips `/karobar` before the request reaches the application, so FastAPI sees the API under
-`/api/v1` and the bundle under `/` exactly as it does in local development. The browser still
-asks for `/karobar`, which means the frontend must be built with the prefix:
-
-```bash
-VITE_BASE_PATH=/karobar VITE_API_BASE_URL=/karobar/api/v1 npm run build
-```
-
-`VITE_BASE_PATH` is the base of the asset URLs and the basename of the router. It has no trailing
-slash, because the router would then stop matching the deeper paths such as `/karobar/app`.
-`VITE_API_BASE_URL` is the prefix of every API call, and it has to carry `/karobar` as well, or
-the browser would send the API calls to the application that owns the domain root.
+There is no Node on the server, so the frontend is built in CI and the bundle travels with the
+deployment.
 
 ## The layout on the server
 
 | Path | Content |
 | --- | --- |
-| `/srv/karobar` | the git checkout |
+| `/srv/karobar` | the git checkout, owned by `karobar` |
 | `/srv/karobar/backend/.venv` | the virtualenv with the pinned requirements |
 | `/srv/karobar/backend/app/static` | the frontend build that is served |
-| `/srv/karobar/deploy/static.tar.gz` | the frontend build that was transferred, optional |
+| `/srv/karobar/deploy` | the bundle that was received and the pip cache |
 | `/etc/karobar/karobar.env` | the environment of the service, with every secret |
-| `/etc/caddy/karobar.caddy` | the Caddy fragment for the `/karobar` path |
+| `/usr/local/bin/karobar-deploy` | the deploy script, owned by root |
+| `/usr/local/bin/karobar-deploy-gate` | the entry point of the deploy key, owned by root |
+| `/etc/sudoers.d/karobar-deploy` | lets `karobar` restart the service and nothing else |
 
-## Step 1: the user and the directories
+## The path prefix
+
+The app is served from the root of its own domain, so the frontend is built with an empty prefix:
 
 ```bash
-sudo useradd --system --create-home --home-dir /home/karobar --shell /usr/sbin/nologin karobar
-sudo mkdir -p /srv/karobar /srv/karobar/deploy /etc/karobar
+VITE_BASE_PATH='' VITE_API_BASE_URL=/api/v1 npm run build
+```
+
+`VITE_BASE_PATH` is the base of the asset URLs and the basename of the router, and it is empty
+for a root deployment. `VITE_API_BASE_URL` is the prefix of every API call.
+
+## Continuous deployment
+
+A push to `main` runs the workflow in `.github/workflows/ci.yml`:
+
+1. `backend` lints with ruff and runs the tests.
+2. `frontend` type checks, builds the bundle with the settings above and keeps it as an artifact.
+3. `deploy` runs only for `main`, after both jobs pass. It downloads the bundle, packs it and
+   opens one SSH connection to the server with the bundle on standard input.
+
+The connection is answered by the deploy gate, which stores the bundle in
+`/srv/karobar/deploy/static.tar.gz` and runs the deploy script as the user `karobar`. The
+script resets the checkout to `origin/main`, swaps the bundle in, installs the requirements,
+creates missing tables, restarts the service and waits for the health endpoint. It stops without
+touching the running build when the archive has no `index.html`.
+
+### Repository configuration
+
+| Name | Kind | Value |
+| --- | --- | --- |
+| `VPS_HOST` | variable | `paoffice.duckdns.org` |
+| `VPS_USER` | variable | `ubuntu` |
+| `VPS_SSH_KEY` | secret | the private key of the deploy key |
+| `VPS_KNOWN_HOSTS` | secret | the host key line of the server |
+
+The workflow pins the host key, so a changed server key stops the deployment instead of trusting
+the new one.
+
+### The deploy key
+
+The deploy key is an Ed25519 key that may only start a deployment. Its line in
+`/home/ubuntu/.ssh/authorized_keys` carries a forced command and no forwarding:
+
+```text
+command="sudo -n -u karobar /usr/local/bin/karobar-deploy-gate",no-port-forwarding,no-agent-forwarding,no-x11-forwarding,no-pty ssh-ed25519 AAAA... github-actions-deploy
+```
+
+The gate and the deploy script are owned by root, so the application user cannot change what the
+key does. The key cannot open a shell, and the application user may only restart the service.
+
+To replace the key:
+
+```bash
+ssh-keygen -t ed25519 -N '' -C github-actions-deploy -f karobar-deploy.key
+gh secret set VPS_SSH_KEY -R AhmadSaeedZaidi/karobar-os < karobar-deploy.key
+```
+
+Then replace the line in `authorized_keys` with the new public key.
+
+### Deploying by hand
+
+```bash
+ssh -i karobar-deploy.key ubuntu@paoffice.duckdns.org < static.tar.gz
+```
+
+The same gate runs, so a manual deployment cannot do more than the workflow does.
+
+### Updating the deploy script
+
+`/usr/local/bin/karobar-deploy` is a copy of `infra/vps/deploy.sh`. The server keeps running
+the old copy until it is installed again:
+
+```bash
+sudo install -o root -g root -m 755 infra/vps/deploy.sh /usr/local/bin/karobar-deploy
+```
+
+## Setting up a new server
+
+### Step 1: the user and the directories
+
+```bash
+sudo useradd --system --create-home --home-dir /srv/karobar --shell /usr/sbin/nologin karobar
+sudo mkdir -p /srv/karobar /etc/karobar
 sudo chown karobar:karobar /srv/karobar
 ```
 
-## Step 2: the database
+### Step 2: the database
 
 PostgreSQL 16 already runs on this server and listens on `127.0.0.1:5432`. Create the role and
 the database for the application:
@@ -62,16 +128,15 @@ sudo -u postgres psql -c "CREATE DATABASE karobar OWNER karobar"
 
 The connection URL for the application is
 `postgresql+psycopg://karobar:replace-with-a-strong-password@127.0.0.1:5432/karobar`. The
-`+psycopg` part selects the driver that `backend/requirements.txt` installs. The default
-`postgresql://` form also works, the explicit form is easier to read.
+`+psycopg` part selects the driver that `backend/requirements.txt` installs.
 
-## Step 3: the media bucket
+### Step 3: the media bucket
 
 Create the bucket with the kit in `infra/aws` and give the application a user that may only read
 and write in that one bucket. Both steps are described in `infra/aws/README.md`. Put the keys of
 that user into the environment file of the next step.
 
-## Step 4: the environment file
+### Step 4: the environment file
 
 ```bash
 sudo install -d -m 750 -o root -g karobar /etc/karobar
@@ -89,7 +154,7 @@ AWS_ACCESS_KEY_ID=replace-with-the-access-key-id
 AWS_SECRET_ACCESS_KEY=replace-with-the-secret-access-key
 S3_BUCKET=replace-with-the-media-bucket-name
 MEDIA_DIR=/srv/karobar/backend/media
-PUBLIC_BASE_URL=https://paoffice.duckdns.org/karobar
+PUBLIC_BASE_URL=https://karobaros.duckdns.org
 WHATSAPP_API_VERSION=v21.0
 WHATSAPP_VERIFY_TOKEN=replace-with-a-verification-token
 WHATSAPP_APP_SECRET=
@@ -106,9 +171,10 @@ sudo chmod 640 /etc/karobar/karobar.env
 
 The file is read by the systemd unit and by the deploy script, so every value that contains a
 space has to be written in quotes. `SECRET_KEY` is a random string of at least 32 characters and
-it signs the session cookie, so it must not change between deployments.
+it signs the session cookie, so it must not change between deployments. No value is stored in the
+repository and none is passed through the workflow.
 
-## Step 5: the systemd unit
+### Step 5: the systemd unit
 
 ```bash
 sudo cp infra/vps/karobar-backend.service /etc/systemd/system/karobar-backend.service
@@ -119,28 +185,16 @@ sudo systemctl enable karobar-backend.service
 The unit runs the application as the user `karobar`, reads the environment file and binds to
 `127.0.0.1:8001`. It is not started yet, the deploy script does that.
 
-## Step 6: the Caddy fragment
+### Step 6: Caddy
 
-Copy the fragment and import it inside the existing site block:
+The site block in `/etc/caddy/Caddyfile` proxies the domain to the backend:
 
-```bash
-sudo cp infra/vps/Caddyfile.karobar /etc/caddy/karobar.caddy
-```
-
-The site block in `/etc/caddy/Caddyfile` keeps its own reverse proxy and gains one line:
-
-```
-paoffice.duckdns.org {
-	import /etc/caddy/karobar.caddy
-
-	reverse_proxy 127.0.0.1:8000
+```text
+karobaros.duckdns.org {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8001
 }
 ```
-
-The line `reverse_proxy 127.0.0.1:8000` is the application that owns the domain root and it is
-not changed by this fragment. The fragment only adds the `/karobar` path, sends
-`/karobar` to `/karobar/` with a permanent redirect and proxies everything below `/karobar`
-to the backend on port 8001 with the prefix stripped.
 
 Check the result and reload the server:
 
@@ -149,80 +203,29 @@ sudo caddy validate --config /etc/caddy/Caddyfile
 sudo systemctl reload caddy
 ```
 
-If the existing site block already groups its handlers in `handle` blocks, put the fragment
-inside a `route` block instead, because `route` keeps the order of its handlers:
-
-```
-paoffice.duckdns.org {
-	route {
-		import /etc/caddy/karobar.caddy
-	}
-
-	reverse_proxy 127.0.0.1:8000
-}
-```
-
-## Step 7: build the frontend on a workstation
-
-The server has no Node, so the bundle is built on a machine that has it and is copied over.
+### Step 7: the deploy gate
 
 ```bash
-cd frontend
-npm ci
-VITE_BASE_PATH=/karobar VITE_API_BASE_URL=/karobar/api/v1 npm run build
-cd ..
-rm -rf backend/app/static
-mkdir -p backend/app/static
-cp -a frontend/dist/. backend/app/static/
-tar -czf static.tar.gz -C backend/app/static .
-scp static.tar.gz deploy@paoffice.duckdns.org:/srv/karobar/deploy/static.tar.gz
+sudo bash infra/vps/install-deploy-gate.sh
+ssh-keygen -t ed25519 -N '' -C github-actions-deploy -f karobar-deploy.key
+printf 'command="sudo -n -u karobar /usr/local/bin/karobar-deploy-gate",no-port-forwarding,no-agent-forwarding,no-x11-forwarding,no-pty %s\n' "$(cat karobar-deploy.key.pub)" >> ~/.ssh/authorized_keys
 ```
 
-On Windows PowerShell the two build variables are set with
-`$env:VITE_BASE_PATH='/karobar'` and `$env:VITE_API_BASE_URL='/karobar/api/v1'` before
-`npm run build`.
-
-The archive is optional. When it is missing, the deploy script keeps the build that is already in
-`backend/app/static`. The directory is ignored by git, which is why the bundle travels as an
-archive and not as part of the repository.
-
-## Step 8: deploy
-
-Copy the deploy script to the server and run it:
+### Step 8: the repository configuration
 
 ```bash
-scp infra/vps/deploy.sh deploy@paoffice.duckdns.org:/srv/karobar/deploy.sh
-ssh deploy@paoffice.duckdns.org 'sudo bash /srv/karobar/deploy.sh'
+gh variable set VPS_HOST -R AhmadSaeedZaidi/karobar-os -b paoffice.duckdns.org
+gh variable set VPS_USER -R AhmadSaeedZaidi/karobar-os -b ubuntu
+gh secret set VPS_SSH_KEY -R AhmadSaeedZaidi/karobar-os < karobar-deploy.key
+printf '%s %s\n' paoffice.duckdns.org "$(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)" | gh secret set VPS_KNOWN_HOSTS -R AhmadSaeedZaidi/karobar-os
 ```
 
-The script clones the repository into `/srv/karobar` when it is not there yet, pulls the branch,
-installs the frontend build from the archive, creates the virtualenv, installs
-`backend/requirements.txt`, creates the database tables and restarts the service. It then waits
-for the health endpoint and prints the result.
+The last line uses the host key of the server itself, which is more trustworthy than a scan.
 
-The first run needs the repository to be reachable from the server. The public repository works
-without a key. A private fork is pulled with the credentials of the account that runs the
-command.
+### Step 9: the first deployment
 
-## Step 9: check
-
-```bash
-curl -fsS http://127.0.0.1:8001/api/v1/health
-curl -fsS https://paoffice.duckdns.org/karobar/api/v1/health
-curl -fsSI https://paoffice.duckdns.org/karobar/
-```
-
-The first call talks to the process directly, the second goes through Caddy and the third returns
-the bundle. The application on the domain root must answer as it did before:
-
-```bash
-curl -fsSI https://paoffice.duckdns.org/
-```
-
-## Updating a running deployment
-
-Build the frontend again with the same variables, copy the archive and run the deploy script
-again. It is safe to run as often as needed.
+Push to `main`, or start the workflow from the Actions tab. The deploy script clones the
+repository into `/srv/karobar` when it is not there yet, so a new server needs nothing else.
 
 ## When something is wrong
 
@@ -230,6 +233,7 @@ again. It is safe to run as often as needed.
 | --- | --- |
 | the service did not start | `journalctl -u karobar-backend.service -n 50` |
 | the service is running but the page is empty | check that `backend/app/static/index.html` exists on the server |
-| the API returns 404 | check that the bundle was built with `VITE_API_BASE_URL=/karobar/api/v1` |
+| the API returns 404 | check that the bundle was built with `VITE_API_BASE_URL=/api/v1` |
 | the page loads but the media is missing | check `S3_BUCKET`, `AWS_REGION` and the AWS credentials |
-| Caddy did not pick up the fragment | `caddy validate --config /etc/caddy/Caddyfile` and `systemctl reload caddy` |
+| the deployment is refused | `ssh -i karobar-deploy.key ubuntu@paoffice.duckdns.org` without input prints the reason |
+| Caddy did not pick up the site | `caddy validate --config /etc/caddy/Caddyfile` and `systemctl reload caddy` |

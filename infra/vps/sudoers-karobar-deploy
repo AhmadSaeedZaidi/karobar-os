@@ -1,0 +1,2 @@
+Defaults!/usr/local/bin/karobar-deploy-gate !use_pty
+karobar ALL=(root) NOPASSWD: /usr/bin/systemctl restart karobar-backend.service

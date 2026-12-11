@@ -22,7 +22,16 @@ die() {
   exit 1
 }
 
-[ "$(id -u)" -eq 0 ] || die "run this script as root, it restarts the systemd service"
+RUN_AS_ROOT=false
+SUDO=""
+if [ "$(id -u)" -eq 0 ]; then
+  RUN_AS_ROOT=true
+elif [ "$(id -un)" = "$APP_USER" ]; then
+  SUDO="sudo -n"
+else
+  die "run this script as root or as $APP_USER"
+fi
+
 command -v git >/dev/null 2>&1 || die "git is not installed"
 command -v systemctl >/dev/null 2>&1 || die "systemctl is not available"
 command -v curl >/dev/null 2>&1 || die "curl is needed for the health check"
@@ -34,18 +43,28 @@ if [ ! -d "$APP_DIR/.git" ]; then
   log "cloned $REPO_URL into $APP_DIR"
 fi
 
-git config --global --add safe.directory "$APP_DIR" || true
+if [ "$RUN_AS_ROOT" = "true" ]; then
+  git config --global --add safe.directory "$APP_DIR" || true
+fi
 
 cd "$APP_DIR"
-git fetch --prune origin
-git checkout "$BRANCH"
-git pull --ff-only origin "$BRANCH"
+git fetch --prune origin "$BRANCH"
+git reset --hard "origin/$BRANCH"
 log "the code is at commit $(git rev-parse --short HEAD)"
 
 if [ -f "$STATIC_ARCHIVE" ]; then
-  rm -rf "$STATIC_DIR"
-  mkdir -p "$STATIC_DIR"
-  tar -xzf "$STATIC_ARCHIVE" -C "$STATIC_DIR"
+  NEXT_DIR="$BACKEND_DIR/app/static.next"
+  PREVIOUS_DIR="$BACKEND_DIR/app/static.previous"
+  rm -rf "$NEXT_DIR"
+  mkdir -p "$NEXT_DIR"
+  tar -xzf "$STATIC_ARCHIVE" -C "$NEXT_DIR"
+  [ -f "$NEXT_DIR/index.html" ] || die "the archive at $STATIC_ARCHIVE has no index.html, the running build was kept"
+  rm -rf "$PREVIOUS_DIR"
+  if [ -d "$STATIC_DIR" ]; then
+    mv "$STATIC_DIR" "$PREVIOUS_DIR"
+  fi
+  mv "$NEXT_DIR" "$STATIC_DIR"
+  rm -rf "$PREVIOUS_DIR"
   log "installed the frontend build from $STATIC_ARCHIVE"
 else
   [ -f "$STATIC_DIR/index.html" ] || die "no frontend build found, copy one into $STATIC_DIR or put an archive at $STATIC_ARCHIVE"
@@ -57,8 +76,8 @@ if [ ! -x "$VENV_DIR/bin/python" ]; then
   log "created the virtualenv in $VENV_DIR"
 fi
 
-"$VENV_DIR/bin/pip" install --upgrade pip
-"$VENV_DIR/bin/pip" install -r "$BACKEND_DIR/requirements.txt"
+"$VENV_DIR/bin/pip" install --quiet --upgrade pip
+"$VENV_DIR/bin/pip" install --quiet -r "$BACKEND_DIR/requirements.txt"
 
 [ -f "$ENV_FILE" ] || die "the environment file $ENV_FILE is missing"
 set -a
@@ -71,9 +90,11 @@ cd "$BACKEND_DIR"
 "$VENV_DIR/bin/python" -c "from app.db.session import create_all; create_all()"
 log "the database tables are in place"
 
-chown -R "$APP_USER":"$APP_USER" "$APP_DIR"
+if [ "$RUN_AS_ROOT" = "true" ]; then
+  chown -R "$APP_USER":"$APP_USER" "$APP_DIR"
+fi
 
-systemctl restart "$SERVICE_NAME.service"
+$SUDO systemctl restart "$SERVICE_NAME.service"
 
 healthy=false
 for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
@@ -88,4 +109,4 @@ systemctl is-active --quiet "$SERVICE_NAME.service" || die "the service is not r
 [ "$healthy" = "true" ] || die "the service is running but does not answer on 127.0.0.1:8001, read the log with: journalctl -u $SERVICE_NAME.service -n 50"
 
 log "$SERVICE_NAME.service is running and answers on 127.0.0.1:8001"
-log "the app is served from https://paoffice.duckdns.org/karobar"
+log "the app is served from https://karobaros.duckdns.org"
