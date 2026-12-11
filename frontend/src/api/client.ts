@@ -218,7 +218,9 @@ function normalizeApproval(raw: unknown): ApprovalRow {
     title: asString(item.title),
     summary: asString(item.summary),
     payload: item.payload === undefined || item.payload === null ? null : asRecord(item.payload),
-    status: (['pending', 'approved', 'rejected'].includes(status) ? status : 'pending') as ApprovalRow['status'],
+    status: (['pending', 'executing', 'approved', 'rejected', 'failed'].includes(status)
+      ? status
+      : 'pending') as ApprovalRow['status'],
     decision_note: asStringOrNull(item.decision_note),
     result: item.result === undefined || item.result === null ? null : asRecord(item.result),
     decided_at: asStringOrNull(item.decided_at),

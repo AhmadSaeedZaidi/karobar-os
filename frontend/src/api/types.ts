@@ -52,7 +52,7 @@ export interface ApprovalRow {
   title: string;
   summary: string;
   payload: Record<string, unknown> | null;
-  status: 'pending' | 'approved' | 'rejected';
+  status: 'pending' | 'executing' | 'approved' | 'rejected' | 'failed';
   decision_note: string | null;
   result: Record<string, unknown> | null;
   decided_at: string | null;

@@ -7,6 +7,23 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
+MEDIA_MAX_BYTES = 8 * 1024 * 1024
+ALLOWED_MEDIA_MIME_TYPES = frozenset({"image/jpeg", "image/png", "image/webp"})
+
+
+def normalize_media_mime(mime_type: str | None) -> str:
+    return (mime_type or "").split(";")[0].strip().lower()
+
+
+def detect_image_mime(content: bytes) -> str | None:
+    if content.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if content.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")

@@ -36,6 +36,7 @@ router = APIRouter(tags=["dashboard"])
 
 EVENT_LIMIT = 100
 CONVERSATION_LIMIT = 20
+APPROVAL_LIMIT = 50
 
 
 @router.get("/dashboard/state", response_model=DashboardState)
@@ -52,7 +53,8 @@ def dashboard_state(
         bucket = by_module.setdefault(record.module_key, {"total": 0})
         bucket["total"] += 1
         bucket[record.status] = bucket.get(record.status, 0) + 1
-    approvals = approval_repo.list_pending(session, business.id)
+    approvals = approval_repo.list_all(session, business.id, APPROVAL_LIMIT)
+    pending_approvals = len(approval_repo.list_pending(session, business.id))
     conversations = conversation_repo.list_recent(session, business.id, CONVERSATION_LIMIT)
     events = event_repo.list_since(session, business.id, since, EVENT_LIMIT)
     cursor = events[-1].id if events else since
@@ -80,7 +82,7 @@ def dashboard_state(
         ],
         stats=StatsOut(
             total_records=len(records),
-            pending_approvals=len(approvals),
+            pending_approvals=pending_approvals,
             open_conversations=open_conversations,
             by_module=by_module,
         ),
