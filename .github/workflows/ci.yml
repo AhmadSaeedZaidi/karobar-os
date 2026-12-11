@@ -93,9 +93,9 @@ jobs:
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
         run: |
           install -m 600 /dev/null deploy_key
-          printf '%s' "$VPS_SSH_KEY" > deploy_key
+          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' | sed '/./,$!d' > deploy_key
           install -m 600 /dev/null known_hosts
-          printf '%s' "$VPS_KNOWN_HOSTS" > known_hosts
+          printf '%s\n' "$VPS_KNOWN_HOSTS" | tr -d '\r' | sed '/./,$!d' > known_hosts
           ssh -i deploy_key \
             -o IdentitiesOnly=yes \
             -o BatchMode=yes \
