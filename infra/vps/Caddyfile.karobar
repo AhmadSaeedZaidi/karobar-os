@@ -1,0 +1,5 @@
+redir /karobar /karobar/ 308
+
+handle_path /karobar/* {
+	reverse_proxy 127.0.0.1:8001
+}

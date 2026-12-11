@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     minimax_base_url: str = "https://api.minimax.io/anthropic"
     minimax_model: str = "MiniMax-M4"
     bedrock_model_id: str = "anthropic.claude-3-5-sonnet-20241022-v2:0"
-    aws_region: str = "ap-south-1"
+    aws_region: str = "eu-north-1"
     s3_bucket: str = ""
     media_dir: str = str(BACKEND_ROOT / "media")
     public_base_url: str = ""
