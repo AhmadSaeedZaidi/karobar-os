@@ -1,0 +1,41 @@
+[project]
+name = "karobar-os-backend"
+version = "0.1.0"
+description = "Multi-tenant WhatsApp back office for Pakistani small businesses"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "sqlmodel",
+    "sqlalchemy",
+    "pydantic",
+    "pydantic-settings",
+    "pyjwt",
+    "bcrypt",
+    "cryptography",
+    "boto3",
+    "httpx",
+    "python-multipart",
+    "email-validator",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+exclude = [".venv", "app/static"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B011"]
+"app/services/templates/*" = ["E501"]
