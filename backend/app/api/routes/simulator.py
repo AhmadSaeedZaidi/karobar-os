@@ -7,7 +7,13 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
 from app.api.deps import CurrentBusiness, SessionDep
 from app.api.payloads import event_payload, message_payload
 from app.api.schemas import EventOut, MessageOut, SimulatorMessageRequest, SimulatorResponse
-from app.core.config import get_settings
+from app.core.config import (
+    ALLOWED_MEDIA_MIME_TYPES,
+    MEDIA_MAX_BYTES,
+    detect_image_mime,
+    get_settings,
+    normalize_media_mime,
+)
 from app.core.crypto import encrypt
 from app.db.repositories import channel_repo, event_repo
 from app.models import WhatsappChannel, utcnow
@@ -79,8 +85,24 @@ async def simulate_media(
 ) -> SimulatorResponse:
     guard_simulator()
     channel = ensure_channel(session, business)
-    content = await file.read()
-    mime_type = file.content_type or "application/octet-stream"
+    content = await file.read(MEDIA_MAX_BYTES + 1)
+    if len(content) > MEDIA_MAX_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail="The file is larger than the 8 MB limit",
+        )
+    mime_type = normalize_media_mime(file.content_type)
+    if mime_type not in ALLOWED_MEDIA_MIME_TYPES:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Only JPEG, PNG and WebP images are accepted",
+        )
+    detected_mime = detect_image_mime(content)
+    if detected_mime is None:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="The file is not a JPEG, PNG or WebP image",
+        )
     parsed = ParsedMessage(
         kind="image",
         body=caption or "",
@@ -92,7 +114,7 @@ async def simulate_media(
         phone_number_id=channel.phone_number_id,
     )
     before = event_repo.latest_id(session, business.id)
-    result = process_inbound(session, channel, parsed, media_bytes=content, media_mime=mime_type)
+    result = process_inbound(session, channel, parsed, media_bytes=content, media_mime=detected_mime)
     events = event_repo.list_since(session, business.id, before, EVENT_LIMIT)
     return SimulatorResponse(
         message=MessageOut(**message_payload(result.message)),

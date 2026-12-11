@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 from sqlmodel import Session
 
+from app.core.config import ALLOWED_MEDIA_MIME_TYPES, MEDIA_MAX_BYTES, normalize_media_mime
 from app.core.crypto import decrypt
 from app.db.repositories import (
     business_repo,
@@ -102,9 +103,25 @@ def process_inbound(
     media_asset_id: int | None = None
     body = parsed.body
     if content is not None:
-        resolved_mime = mime_type or parsed.mime_type or "application/octet-stream"
-        asset = store_media(session, channel, parsed, content, resolved_mime)
-        media_asset_id = asset.id
+        resolved_mime = normalize_media_mime(mime_type or parsed.mime_type)
+        if resolved_mime not in ALLOWED_MEDIA_MIME_TYPES:
+            logger.warning(
+                "inbound media %s was dropped: unsupported type %s",
+                parsed.wa_message_id,
+                resolved_mime,
+            )
+            content = None
+        elif len(content) > MEDIA_MAX_BYTES:
+            logger.warning(
+                "inbound media %s was dropped: %d bytes exceed the %d byte limit",
+                parsed.wa_message_id,
+                len(content),
+                MEDIA_MAX_BYTES,
+            )
+            content = None
+        else:
+            asset = store_media(session, channel, parsed, content, resolved_mime)
+            media_asset_id = asset.id
         if not body:
             body = f"[{parsed.kind} attachment]"
     message = message_repo.create(

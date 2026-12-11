@@ -3,10 +3,12 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
+DEFAULT_SECRET_KEY = "karobar-development-secret-key"
 MEDIA_MAX_BYTES = 8 * 1024 * 1024
 ALLOWED_MEDIA_MIME_TYPES = frozenset({"image/jpeg", "image/png", "image/webp"})
 
@@ -29,7 +31,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     app_env: str = "local"
-    secret_key: str = "karobar-development-secret-key"
+    secret_key: str = DEFAULT_SECRET_KEY
     database_url: str = "sqlite:///./karobar.db"
     llm_provider: str = "minimax"
     minimax_api_key: str = ""
@@ -47,6 +49,15 @@ class Settings(BaseSettings):
     demo_whatsapp_access_token: str = ""
     demo_simulator_enabled: bool = True
     approval_stock_threshold: int = 25
+
+    @model_validator(mode="after")
+    def _require_secret_key_outside_local(self) -> Settings:
+        if not self.is_local and self.secret_key == DEFAULT_SECRET_KEY:
+            raise RuntimeError(
+                "SECRET_KEY still holds the development default. "
+                "Set a unique SECRET_KEY before starting outside APP_ENV=local."
+            )
+        return self
 
     @property
     def is_local(self) -> bool:
