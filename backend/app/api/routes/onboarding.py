@@ -54,11 +54,15 @@ def attach_whatsapp(
 ) -> WhatsAppAttachResponse:
     settings = get_settings()
     existing = channel_repo.get_by_business(session, business.id)
+    requested_id = payload.phone_number_id.strip()
+    is_demo_number = bool(settings.demo_whatsapp_phone_number_id) and (
+        requested_id == settings.demo_whatsapp_phone_number_id
+    )
     fields: dict[str, object] = {
         "phone_number": payload.phone_number.strip(),
-        "phone_number_id": payload.phone_number_id.strip(),
+        "phone_number_id": f"demo-{business.id}" if is_demo_number else requested_id,
         "waba_id": payload.waba_id,
-        "status": "connected",
+        "status": "demo" if is_demo_number else "connected",
     }
     if payload.access_token:
         fields["access_token"] = encrypt(payload.access_token)
@@ -79,7 +83,7 @@ def attach_whatsapp(
             status_code=status.HTTP_409_CONFLICT,
             detail="That WhatsApp number is already attached",
         ) from exc
-    base_url = str(request.base_url).rstrip("/")
+    base_url = settings.public_base_url.rstrip("/") or str(request.base_url).rstrip("/")
     return WhatsAppAttachResponse(
         channel=channel_payload(channel),
         webhook=WebhookInfo(

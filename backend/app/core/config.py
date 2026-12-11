@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     aws_region: str = "ap-south-1"
     s3_bucket: str = ""
     media_dir: str = str(BACKEND_ROOT / "media")
+    public_base_url: str = ""
     whatsapp_api_version: str = "v21.0"
     whatsapp_verify_token: str = "karobar-verify-token"
     whatsapp_app_secret: str = ""
