@@ -42,7 +42,7 @@ class Approval(TimestampMixin, table=True):
     business_id: int = Field(foreign_key="business.id", index=True)
     kind: str = Field(max_length=64)
     title: str = Field(max_length=255)
-    summary: str = Field(default="", max_length=2000)
+    summary: str = Field(default="", max_length=8000)
     payload_json: dict = Field(default_factory=dict, sa_column=Column(JSON))
     status: str = Field(default="pending", max_length=32)
     decision_note: str | None = Field(default=None, max_length=2000)
