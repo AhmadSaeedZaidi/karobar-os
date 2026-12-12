@@ -6,6 +6,8 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
+    // Editor atomic writes leave temporary directories behind; watching them crashes the dev server on Windows.
+    watch: { ignored: ['**/*.tmpdir/**'] },
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:8000',

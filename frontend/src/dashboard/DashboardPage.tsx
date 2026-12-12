@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -10,6 +10,7 @@ import {
   SignalZero
 } from 'lucide-react';
 import { logout } from '../api/client';
+import { SceneHost } from '../components/SceneHost';
 import { Badge, Button, Card, EmptyState, Spinner } from '../components/ui';
 import { ActivityFeed } from './ActivityFeed';
 import { ApprovalsView } from './ApprovalsView';
@@ -18,7 +19,16 @@ import { ModuleView } from './ModuleView';
 import { SimulatorPanel } from './SimulatorPanel';
 import { useDashboard } from './DashboardContext';
 
+const ShopStage = lazy(() => import('../three/ShopStage'));
+
 type Section = 'modules' | 'activity' | 'conversations' | 'approvals';
+
+const TABS: Array<{ id: Section; label: string; icon: typeof Activity }> = [
+  { id: 'modules', label: 'Modules', icon: LayoutGrid },
+  { id: 'activity', label: 'Activity', icon: Activity },
+  { id: 'conversations', label: 'Chats', icon: MessageSquare },
+  { id: 'approvals', label: 'Approvals', icon: ShieldAlert }
+];
 
 export function DashboardPage() {
   const navigate = useNavigate();
@@ -48,6 +58,19 @@ export function DashboardPage() {
     navigate('/login');
   };
 
+  const open = (target: string) => {
+    if (target === 'phone') {
+      setSection('conversations');
+      return;
+    }
+    if (target === 'bell') {
+      setSection('approvals');
+      return;
+    }
+    setSection('modules');
+    setActiveModule(target);
+  };
+
   if (loading && !state) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50">
@@ -75,9 +98,9 @@ export function DashboardPage() {
   const channel = state.channel;
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50">
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
-        <div className="flex h-16 items-center justify-between gap-4 px-4 lg:px-6">
+    <div className="flex h-dvh flex-col bg-slate-50">
+      <header className="z-30 shrink-0 border-b border-slate-200 bg-white">
+        <div className="flex h-14 items-center justify-between gap-4 px-4 lg:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-[15px] font-bold text-white">
               K
@@ -85,9 +108,7 @@ export function DashboardPage() {
             <div className="min-w-0">
               <p className="truncate text-[15px] font-semibold text-slate-900">{business.name}</p>
               <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                {business.template_key && (
-                  <Badge tone="emerald">{business.template_key}</Badge>
-                )}
+                {business.template_key && <Badge tone="emerald">{business.template_key}</Badge>}
                 <Badge tone={channel ? 'emerald' : 'amber'}>
                   {channel ? channel.phone_number : 'No WhatsApp number'}
                 </Badge>
@@ -124,85 +145,99 @@ export function DashboardPage() {
         </div>
       </header>
 
-      <div className="flex flex-1 overflow-hidden">
-        <aside className="hidden w-60 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
-          <nav className="flex-1 overflow-y-auto p-3">
-            <p className="px-2 pb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-              Modules
-            </p>
-            <ul className="space-y-1">
-              {sortedModules.map((module) => (
-                <li key={module.key}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSection('modules');
-                      setActiveModule(module.key);
-                    }}
-                    className={
-                      'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium ' +
-                      (section === 'modules' && currentModule?.key === module.key
-                        ? 'bg-emerald-50 text-emerald-800'
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900')
-                    }
-                  >
-                    <LayoutGrid size={15} className="shrink-0" />
-                    <span className="truncate">{module.title}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <div
+          className="relative h-[40dvh] shrink-0 overflow-hidden border-b border-slate-200 lg:h-auto lg:flex-1 lg:border-b-0 lg:border-r"
+          style={{
+            background:
+              'radial-gradient(120% 95% at 50% 10%, #faf7f0 0%, #efe8d9 55%, #ded4bf 100%)'
+          }}
+        >
+          <SceneHost
+            fallback={
+              <div className="flex h-full items-center justify-center px-6 text-center text-[13px] text-slate-500">
+                The 3D shop needs WebGL. Every module is still here in the panel.
+              </div>
+            }
+          >
+            <ShopStage
+              state={state}
+              events={events}
+              active={
+                section === 'modules'
+                  ? currentModule?.key ?? null
+                  : section === 'conversations'
+                    ? 'phone'
+                    : section === 'approvals'
+                      ? 'bell'
+                      : null
+              }
+              onSelect={open}
+            />
+          </SceneHost>
+        </div>
 
-            <p className="px-2 pb-2 pt-5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-              Workspace
-            </p>
-            <ul className="space-y-1">
-              <RailButton
-                icon={Activity}
-                label="Agent activity"
-                active={section === 'activity'}
-                onClick={() => setSection('activity')}
-              />
-              <RailButton
-                icon={MessageSquare}
-                label="Conversations"
-                active={section === 'conversations'}
-                onClick={() => setSection('conversations')}
-              />
-              <RailButton
-                icon={ShieldAlert}
-                label="Approvals"
-                active={section === 'approvals'}
-                onClick={() => setSection('approvals')}
-                badge={pendingApprovals.length}
-              />
-            </ul>
-          </nav>
-        </aside>
+        <main className="min-h-0 flex-1 overflow-y-auto bg-slate-50 lg:w-[448px] lg:flex-none lg:bg-white">
+          <div className="space-y-4 p-4 lg:p-5">
+            <div className="sticky top-0 z-10 -mx-4 -mt-4 bg-slate-50/95 px-4 pb-2 pt-4 backdrop-blur lg:-mx-5 lg:-mt-5 lg:bg-white/95 lg:px-5 lg:pt-5">
+              <div className="flex gap-1 rounded-lg bg-slate-100 p-1">
+                {TABS.map((tab) => {
+                  const Icon = tab.icon;
+                  const active = section === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setSection(tab.id)}
+                      className={
+                        'flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[12px] font-medium transition ' +
+                        (active
+                          ? 'bg-white text-slate-900 shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900')
+                      }
+                    >
+                      <Icon size={14} className="shrink-0" />
+                      <span className="truncate">{tab.label}</span>
+                      {tab.id === 'approvals' && pendingApprovals.length > 0 && (
+                        <Badge tone="amber">{pendingApprovals.length}</Badge>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
-        <main className="flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-6xl space-y-4 p-4 lg:p-6">
             {error && (
               <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] font-medium text-red-800">
                 {error}
               </div>
             )}
 
-            <div className="flex flex-wrap gap-2 lg:hidden">
-              {sortedModules.map((module) => (
-                <button
-                  key={module.key}
-                  type="button"
-                  onClick={() => {
-                    setSection('modules');
-                    setActiveModule(module.key);
-                  }}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[13px] font-medium text-slate-700"
-                >
-                  {module.title}
-                </button>
-              ))}
-            </div>
+            {section === 'modules' && sortedModules.length > 1 && (
+              <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+                {sortedModules.map((module) => {
+                  const active = currentModule?.key === module.key;
+                  return (
+                    <button
+                      key={module.key}
+                      type="button"
+                      onClick={() => {
+                        setSection('modules');
+                        setActiveModule(module.key);
+                      }}
+                      className={
+                        'shrink-0 rounded-lg border px-3 py-1.5 text-[13px] font-medium transition ' +
+                        (active
+                          ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
+                          : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400')
+                      }
+                    >
+                      {module.title}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             {section === 'modules' && currentModule && (
               <>
@@ -256,37 +291,6 @@ export function DashboardPage() {
         </main>
       </div>
     </div>
-  );
-}
-
-function RailButton({
-  icon: Icon,
-  label,
-  active,
-  onClick,
-  badge
-}: {
-  icon: typeof Activity;
-  label: string;
-  active: boolean;
-  onClick: () => void;
-  badge?: number;
-}) {
-  return (
-    <li>
-      <button
-        type="button"
-        onClick={onClick}
-        className={
-          'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium ' +
-          (active ? 'bg-emerald-50 text-emerald-800' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900')
-        }
-      >
-        <Icon size={15} className="shrink-0" />
-        <span className="flex-1 truncate">{label}</span>
-        {badge !== undefined && badge > 0 && <Badge tone="amber">{badge}</Badge>}
-      </button>
-    </li>
   );
 }
 
