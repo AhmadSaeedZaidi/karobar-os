@@ -74,10 +74,25 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   }
 
   if (response.status === 401) {
-    if (unauthorizedHandler) {
+    const raw = await response.text();
+    let parsed: unknown = null;
+    if (raw) {
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        parsed = raw;
+      }
+    }
+    const isSignIn = path.startsWith('/auth/login') || path.startsWith('/auth/signup');
+    if (unauthorizedHandler && !isSignIn) {
       unauthorizedHandler();
     }
-    throw new ApiError(401, 'Your session has expired. Sign in again.');
+    const hasDetail =
+      typeof parsed === 'object' && parsed !== null && (parsed as { detail?: unknown }).detail !== undefined;
+    throw new ApiError(
+      401,
+      hasDetail ? detailMessage(parsed, 401) : 'Your session has expired. Sign in again.'
+    );
   }
 
   if (response.status === 204) {
