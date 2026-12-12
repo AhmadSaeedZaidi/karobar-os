@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dampStep, loopStep } from './motion';
+import { dampStep, loopStep, travelStep } from './motion';
 
 describe('dampStep', () => {
   it('moves the value toward the target', () => {
@@ -45,5 +45,45 @@ describe('loopStep', () => {
   it('reports that it has settled at the target', () => {
     const state = { value: 3, target: 3 };
     expect(loopStep(state, 10, 6, 1 / 60)).toBe(false);
+  });
+});
+
+describe('travelStep', () => {
+  const period = 13.9;
+
+  it('never moves faster than the speed limit', () => {
+    const state = { value: 0, target: 5 };
+    expect(travelStep(state, period, 3, 6, 1 / 60)).toBe(true);
+    expect(state.value).toBeGreaterThan(0);
+    expect(state.value).toBeLessThanOrEqual(0.05 + 1e-9);
+  });
+
+  it('arrives exactly at the target', () => {
+    const state = { value: 0, target: 5 };
+    let moving = true;
+    let frames = 0;
+    while (moving && frames < 1000) {
+      moving = travelStep(state, period, 3, 6, 1 / 60);
+      frames += 1;
+    }
+    expect(state.value).toBe(5);
+    expect(frames).toBeLessThan(200);
+  });
+
+  it('takes the short way round the loop', () => {
+    const state = { value: 1, target: 13.5 };
+    travelStep(state, period, 3, 6, 1 / 60);
+    expect(state.value).toBeLessThan(1);
+  });
+
+  it('settles at the target without wrapping', () => {
+    const state = { value: 13.85, target: 13.9 };
+    let moving = true;
+    let frames = 0;
+    while (moving && frames < 1000) {
+      moving = travelStep(state, period, 3, 6, 1 / 60);
+      frames += 1;
+    }
+    expect(state.value).toBe(13.9);
   });
 });
