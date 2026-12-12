@@ -1,74 +1,48 @@
-import { lazy, useEffect, useMemo, useState } from 'react';
+import { lazy, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import {
-  Activity,
-  Boxes,
-  LayoutGrid,
-  LogOut,
-  MessageSquare,
-  ShieldAlert,
-  Signal,
-  SignalZero
-} from 'lucide-react';
+import { Boxes, LogOut, MessageSquare, Package, ShoppingCart, SignalZero } from 'lucide-react';
 import { logout } from '../api/client';
 import { SceneHost } from '../components/SceneHost';
-import { Badge, Button, Card, EmptyState, Spinner } from '../components/ui';
+import { Badge, Button, Card, Spinner } from '../components/ui';
 import { URDU } from '../lib/roman-urdu';
-import { ActivityFeed } from './ActivityFeed';
-import { ApprovalsView } from './ApprovalsView';
-import { ConversationsView } from './ConversationsView';
-import { ModuleView } from './ModuleView';
-import { SimulatorPanel } from './SimulatorPanel';
+import { ChatsPage } from './ChatsPage';
+import { InventoryPage } from './InventoryPage';
+import { OrdersPage } from './OrdersPage';
 import { useDashboard } from './DashboardContext';
 
 const ShopStage = lazy(() => import('../three/ShopStage'));
 
-const SHOP_KEY = 'karobar.shop-view';
+type Tab = 'chats' | 'orders' | 'inventory' | 'shop';
 
-function prefersShop(): boolean {
-  try {
-    return window.localStorage.getItem(SHOP_KEY) === 'true';
-  } catch {
-    return false;
-  }
-}
-
-type Section = 'modules' | 'activity' | 'conversations' | 'approvals';
-
-const TABS: Array<{ id: Section; label: string; urdu: string; icon: typeof Activity }> = [
-  { id: 'modules', label: 'Modules', urdu: URDU.modules, icon: LayoutGrid },
-  { id: 'activity', label: 'Activity', urdu: URDU.activity, icon: Activity },
-  { id: 'conversations', label: 'Chats', urdu: URDU.chats, icon: MessageSquare },
-  { id: 'approvals', label: 'Approvals', urdu: URDU.approvals, icon: ShieldAlert }
+const TABS: Array<{ id: Tab; label: string; urdu: string; icon: typeof MessageSquare }> = [
+  { id: 'chats', label: 'Chats', urdu: URDU.chats, icon: MessageSquare },
+  { id: 'orders', label: 'Orders', urdu: URDU.orders, icon: ShoppingCart },
+  { id: 'inventory', label: 'Inventory', urdu: URDU.inventory, icon: Package },
+  { id: 'shop', label: 'Shop', urdu: URDU.shop, icon: Boxes }
 ];
 
 export function DashboardPage() {
   const navigate = useNavigate();
   const { state, events, loading, error, lastUpdated, paused, refresh } = useDashboard();
-  const [section, setSection] = useState<Section>('modules');
-  const [activeModule, setActiveModule] = useState<string | null>(null);
-  const [showShop, setShowShop] = useState(prefersShop);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(SHOP_KEY, String(showShop));
-    } catch {
-      // A blocked storage does not stop the toggle working for this visit.
-    }
-  }, [showShop]);
+  const [tab, setTab] = useState<Tab>('chats');
+  const [focusChat, setFocusChat] = useState<string | null>(null);
 
   const modules = state?.modules ?? [];
-  const sortedModules = useMemo(
-    () => modules.slice().sort((a, b) => a.position - b.position || a.key.localeCompare(b.key)),
+
+  const ordersModule = useMemo(
+    () => modules.find((module) => module.key === 'orders') ?? modules.find((module) => module.key.includes('order')) ?? null,
+    [modules]
+  );
+  const inventoryModule = useMemo(
+    () =>
+      modules.find((module) => module.key === 'inventory') ??
+      modules.find((module) => module.key.includes('invent') || module.key.includes('stock')) ??
+      null,
     [modules]
   );
 
-  const currentModule = useMemo(
-    () => sortedModules.find((module) => module.key === activeModule) ?? sortedModules[0] ?? null,
-    [sortedModules, activeModule]
-  );
-
   const pendingApprovals = (state?.approvals ?? []).filter((approval) => approval.status === 'pending');
+  const version = events.length;
 
   const signOut = async () => {
     try {
@@ -79,17 +53,21 @@ export function DashboardPage() {
     navigate('/login');
   };
 
-  const open = (target: string) => {
+  const openChat = (conversationId: string) => {
+    setFocusChat(conversationId);
+    setTab('chats');
+  };
+
+  const openFromShop = (target: string) => {
     if (target === 'phone') {
-      setSection('conversations');
+      setTab('chats');
       return;
     }
-    if (target === 'bell') {
-      setSection('approvals');
+    if (target === 'orders') {
+      setTab('orders');
       return;
     }
-    setSection('modules');
-    setActiveModule(target);
+    setTab('inventory');
   };
 
   if (loading && !state) {
@@ -117,6 +95,7 @@ export function DashboardPage() {
 
   const business = state.business;
   const channel = state.channel;
+  const fillsHeight = tab === 'chats' || tab === 'shop';
 
   return (
     <div className="flex h-dvh flex-col bg-slate-50">
@@ -130,9 +109,16 @@ export function DashboardPage() {
               <p className="truncate text-[16px] font-semibold text-slate-900">{business.name}</p>
               <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                 {business.template_key && <Badge tone="emerald">{business.template_key}</Badge>}
-                <Badge tone={channel ? 'emerald' : 'amber'}>
-                  {channel ? channel.phone_number : 'No WhatsApp number'}
-                </Badge>
+                {channel ? (
+                  <Badge tone="emerald">{channel.phone_number}</Badge>
+                ) : (
+                  <Link to="/onboarding/whatsapp">
+                    <Badge tone="amber">Attach number</Badge>
+                  </Link>
+                )}
+                {pendingApprovals.length > 0 && (
+                  <Badge tone="amber">{pendingApprovals.length} waiting</Badge>
+                )}
               </div>
             </div>
           </div>
@@ -159,22 +145,6 @@ export function DashboardPage() {
                   : 'never'}
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => setShowShop((value) => !value)}
-              aria-pressed={showShop}
-              aria-label={showShop ? 'Hide the shop view' : 'Show the shop view'}
-              className={
-                'inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-[13px] font-medium transition ' +
-                (showShop
-                  ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
-                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50')
-              }
-            >
-              <Boxes size={15} className="shrink-0" />
-              <span className="hidden sm:inline">Shop view</span>
-              <span className="sm:hidden">Shop</span>
-            </button>
             <Button variant="ghost" size="sm" onClick={() => void signOut()} icon={<LogOut size={15} />}>
               Log out
             </Button>
@@ -182,205 +152,114 @@ export function DashboardPage() {
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        {showShop && (
-          <div
-            className="relative h-[40dvh] shrink-0 overflow-hidden border-b border-slate-200 lg:h-auto lg:min-w-0 lg:flex-1 lg:border-b-0 lg:border-r"
-            style={{
-              background:
-                'radial-gradient(120% 95% at 50% 10%, #faf7f0 0%, #efe8d9 55%, #ded4bf 100%)'
-            }}
-          >
-            <SceneHost
-              fallback={
-                <div className="flex h-full items-center justify-center px-6 text-center text-[13px] text-slate-500">
-                  The 3D shop needs WebGL. Every module is still here in the panel.
-                </div>
-              }
-            >
-              <ShopStage
-                state={state}
-                events={events}
-                active={
-                  section === 'modules'
-                    ? currentModule?.key ?? null
-                    : section === 'conversations'
-                      ? 'phone'
-                      : section === 'approvals'
-                        ? 'bell'
-                        : null
-                }
-                onSelect={open}
-              />
-            </SceneHost>
+      <main className="flex min-h-0 flex-1 flex-col bg-slate-50">
+        <div className="shrink-0 border-b border-slate-200 bg-white">
+          <div className="mx-auto flex max-w-[1500px] gap-1 overflow-x-auto px-3 py-2 lg:px-6">
+            {TABS.map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id)}
+                  aria-current={active ? 'page' : undefined}
+                  className={
+                    'flex shrink-0 items-center gap-2 rounded-lg px-3 py-1.5 text-left transition ' +
+                    (active
+                      ? 'bg-emerald-50 text-emerald-800'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900')
+                  }
+                >
+                  <Icon size={16} className="shrink-0" />
+                  <span>
+                    <span className="block text-[14px] font-medium leading-tight">{item.label}</span>
+                    <span
+                      className={
+                        'block text-[10px] leading-tight ' +
+                        (active ? 'text-emerald-700' : 'text-slate-500')
+                      }
+                    >
+                      {item.urdu}
+                    </span>
+                  </span>
+                  {item.id === 'inventory' && pendingApprovals.length > 0 && (
+                    <Badge tone="amber">{pendingApprovals.length}</Badge>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {error && (
+          <div className="shrink-0 border-b border-red-200 bg-red-50 px-4 py-2 text-[13px] font-medium text-red-800 lg:px-6">
+            {error}
           </div>
         )}
 
-        <main
-          className={
-            'min-h-0 flex-1 overflow-y-auto bg-slate-50 ' +
-            (showShop ? 'lg:w-[560px] lg:flex-none lg:border-l lg:border-slate-200 lg:bg-white' : '')
-          }
-        >
-          <div
-            className={
-              'space-y-4 p-4 lg:p-6 ' + (showShop ? '' : 'mx-auto max-w-5xl')
-            }
-          >
-            <div className="sticky top-0 z-10 -mx-4 -mt-4 bg-slate-50/95 px-4 pb-2 pt-4 backdrop-blur lg:-mx-6 lg:-mt-6 lg:bg-white/95 lg:px-6 lg:pt-6">
-              <div className="flex gap-1 rounded-lg bg-slate-100 p-1">
-                {TABS.map((tab) => {
-                  const Icon = tab.icon;
-                  const active = section === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setSection(tab.id)}
-                      className={
-                        'flex flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-2 py-2 font-medium transition ' +
-                        (active
-                          ? 'bg-white text-slate-900 shadow-sm'
-                          : 'text-slate-600 hover:text-slate-900')
-                      }
-                    >
-                      <span className="flex items-center gap-1.5">
-                        <Icon size={14} className="shrink-0" />
-                        <span className="truncate text-[13px]">{tab.label}</span>
-                        {tab.id === 'approvals' && pendingApprovals.length > 0 && (
-                          <Badge tone="amber">{pendingApprovals.length}</Badge>
-                        )}
-                      </span>
-                      <span
-                        className={
-                          'truncate text-[10px] font-normal ' +
-                          (active ? 'text-emerald-700' : 'text-slate-500')
-                        }
-                      >
-                        {tab.urdu}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+        <div className={'min-h-0 flex-1 ' + (fillsHeight ? 'overflow-hidden' : 'overflow-y-auto')}>
+          {tab === 'chats' && (
+            <div className="mx-auto h-full max-w-[1500px] border-x border-slate-200 bg-white">
+              <ChatsPage
+                conversations={state.conversations}
+                initialId={focusChat}
+                onChanged={refresh}
+              />
             </div>
+          )}
 
-            {error && (
-              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] font-medium text-red-800">
-                {error}
-              </div>
-            )}
+          {tab === 'orders' && (
+            <div className="mx-auto max-w-[1500px]">
+              <OrdersPage
+                module={ordersModule}
+                conversations={state.conversations}
+                version={version}
+                onOpenChat={openChat}
+              />
+            </div>
+          )}
 
-            {section === 'modules' && sortedModules.length > 1 && (
-              <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-                {sortedModules.map((module) => {
-                  const active = currentModule?.key === module.key;
-                  return (
-                    <button
-                      key={module.key}
-                      type="button"
-                      onClick={() => {
-                        setSection('modules');
-                        setActiveModule(module.key);
-                      }}
-                      className={
-                        'shrink-0 rounded-lg border px-3 py-1.5 text-[14px] font-medium transition ' +
-                        (active
-                          ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
-                          : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400')
-                      }
-                    >
-                      {module.title}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+          {tab === 'inventory' && (
+            <div className="mx-auto max-w-[1500px]">
+              <InventoryPage
+                module={inventoryModule}
+                approvals={state.approvals}
+                version={version}
+                onChanged={refresh}
+              />
+            </div>
+          )}
 
-            {section === 'modules' && currentModule && (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-                      {currentModule.title}
-                    </h1>
-                    <p className="mt-0.5 text-[14px] text-slate-500">
-                      {currentModule.kind === 'board' ? 'Board view' : 'Table view'} ·{' '}
-                      {currentModule.fields.filter((field) => field.show).length} columns
-                    </p>
+          {tab === 'shop' && (
+            <div
+              className="relative h-full"
+              style={{
+                background:
+                  'radial-gradient(120% 95% at 50% 10%, #faf7f0 0%, #efe8d9 55%, #ded4bf 100%)'
+              }}
+            >
+              <SceneHost
+                fallback={
+                  <div className="flex h-full items-center justify-center px-6 text-center text-[13px] text-slate-500">
+                    <span className="flex items-center gap-2">
+                      <SignalZero size={16} /> The 3D shop needs WebGL. The records still work in the
+                      other tabs.
+                    </span>
                   </div>
-                  {currentModule.config.demo_data && <Badge tone="violet">Demo data</Badge>}
-                </div>
-                <ModuleView
-                  key={currentModule.key}
-                  module={currentModule}
-                  demoData={currentModule.config.demo_data === true}
+                }
+              >
+                <ShopStage
+                  state={state}
+                  events={events}
+                  active={tab === 'shop' ? inventoryModule?.key ?? null : null}
+                  onSelect={openFromShop}
                 />
-              </>
-            )}
-
-            {section === 'modules' && !currentModule && (
-              <Card padded={false}>
-                <EmptyState
-                  title="This workspace has no modules yet"
-                  hint="Pick a business template and the dashboard will build itself from it."
-                  action={
-                    <Link
-                      to="/onboarding/template"
-                      className="inline-flex h-9 items-center rounded-lg bg-emerald-600 px-4 text-[13px] font-medium text-white hover:bg-emerald-700"
-                    >
-                      Choose a template
-                    </Link>
-                  }
-                />
-              </Card>
-            )}
-
-            {section === 'activity' && <ActivityFeed events={events} />}
-
-            {section === 'conversations' && (
-              <ConversationsView conversations={state.conversations} compact={showShop} />
-            )}
-
-            {section === 'approvals' && <ApprovalsView approvals={state.approvals} onChanged={refresh} />}
-
-            {state.simulator_enabled && <SimulatorPanel onSent={refresh} />}
-
-            <ChannelPanel channel={channel} />
-          </div>
-        </main>
-      </div>
-    </div>
-  );
-}
-
-function ChannelPanel({ channel }: { channel: { phone_number: string; status: string } | null }) {
-  if (!channel) {
-    return (
-      <Card title="WhatsApp channel" subtitle="Attach a number to let the agent reply">
-        <p className="flex items-center gap-2 text-[13px] text-slate-600">
-          <SignalZero size={15} className="text-amber-600" />
-          No number attached yet.
-        </p>
-        <div className="mt-3">
-          <Link
-            to="/onboarding/whatsapp"
-            className="inline-flex h-9 items-center rounded-lg bg-emerald-600 px-4 text-[13px] font-medium text-white hover:bg-emerald-700"
-          >
-            Attach a number
-          </Link>
+              </SceneHost>
+            </div>
+          )}
         </div>
-      </Card>
-    );
-  }
-
-  return (
-    <Card title="WhatsApp channel" subtitle="The number the agent is answering on">
-      <p className="flex items-center gap-2 text-[13px] text-slate-700">
-        <Signal size={15} className="text-emerald-600" />
-        <span className="font-medium">{channel.phone_number}</span>
-        <Badge tone={channel.status === 'connected' ? 'emerald' : 'neutral'}>{channel.status}</Badge>
-      </p>
-    </Card>
+      </main>
+    </div>
   );
 }

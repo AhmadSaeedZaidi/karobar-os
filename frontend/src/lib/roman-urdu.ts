@@ -7,5 +7,8 @@ export const URDU = {
   modules: 'Sab kuch',
   activity: 'Kaam ki report',
   chats: 'Baat cheet',
-  approvals: 'Ijazat'
+  approvals: 'Ijazat',
+  orders: 'Order',
+  inventory: 'Stock',
+  shop: 'Dukaan'
 };

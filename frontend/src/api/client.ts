@@ -132,6 +132,17 @@ function asString(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
 
+/** Ids arrive as numbers from the API and as strings from the fixtures, so accept both. */
+function asId(value: unknown): string {
+  if (typeof value === 'string') {
+    return value;
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return String(value);
+  }
+  return '';
+}
+
 function asStringOrNull(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
 }
@@ -185,7 +196,7 @@ function normalizeRecord(raw: unknown): RecordRow {
   const item = asRecord(raw);
   const data = asRecord(item.data ?? item.data_json);
   return {
-    id: asString(item.id),
+    id: asId(item.id),
     module_key: asString(item.module_key),
     title: asString(item.title),
     status: asString(item.status),
@@ -213,7 +224,7 @@ function normalizeApproval(raw: unknown): ApprovalRow {
   const item = asRecord(raw);
   const status = asString(item.status);
   return {
-    id: asString(item.id),
+    id: asId(item.id),
     kind: asString(item.kind),
     title: asString(item.title),
     summary: asString(item.summary),
@@ -232,8 +243,8 @@ function normalizeConversation(raw: unknown): ConversationRow {
   const item = asRecord(raw);
   const contact = asRecord(item.contact);
   return {
-    id: asString(item.id),
-    contact_id: asString(item.contact_id),
+    id: asId(item.id),
+    contact_id: asId(item.contact_id),
     contact_name:
       asString(item.contact_name) ||
       asString(item.display_name) ||
@@ -249,12 +260,12 @@ function normalizeConversation(raw: unknown): ConversationRow {
 function normalizeMessage(raw: unknown): MessageRow {
   const item = asRecord(raw);
   const mediaRaw = asRecord(item.media ?? item.media_asset);
-  const mediaId = asString(item.media_asset_id) || asString(mediaRaw.id);
+  const mediaId = asId(item.media_asset_id) || asId(mediaRaw.id);
   const hasMedia = Boolean(mediaId);
   const direction = asString(item.direction);
   return {
-    id: asString(item.id),
-    conversation_id: asString(item.conversation_id),
+    id: asId(item.id),
+    conversation_id: asId(item.conversation_id),
     direction: direction === 'outbound' ? 'outbound' : 'inbound',
     body: asString(item.body),
     message_type: asString(item.message_type) || 'text',
