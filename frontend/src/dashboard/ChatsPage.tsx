@@ -105,20 +105,20 @@ export function ChatsPage({ conversations, initialId = null, onChanged }: ChatsP
   };
 
   return (
-    <div className="grid h-full min-h-0 grid-rows-[auto_1fr] md:grid-cols-[290px_1fr] md:grid-rows-1">
-      <aside className="flex min-h-0 flex-col border-b border-slate-200 bg-white md:border-b-0 md:border-r">
+    <div className="grid h-full min-h-0 min-w-0 grid-rows-[auto_1fr] md:grid-cols-[290px_1fr] md:grid-rows-1">
+      <aside className="flex min-h-0 min-w-0 flex-col border-b border-slate-200 bg-white md:border-b-0 md:border-r">
         <div className="flex items-center justify-between px-4 py-3">
           <h2 className="text-[14px] font-semibold text-slate-900">Chats</h2>
           <span className="text-[12px] text-slate-500">{conversations.length}</span>
         </div>
-        <ul className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto">
+        <ul className="max-h-[32vh] min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto md:max-h-none">
           {conversations.map((conversation) => (
             <li key={conversation.id}>
               <button
                 type="button"
                 onClick={() => setActiveId(conversation.id)}
                 className={
-                  'w-full px-4 py-3 text-left transition ' +
+                  'w-full min-w-0 px-4 py-3 text-left transition ' +
                   (activeId === conversation.id ? 'bg-emerald-50' : 'hover:bg-slate-50')
                 }
               >
@@ -144,7 +144,7 @@ export function ChatsPage({ conversations, initialId = null, onChanged }: ChatsP
         </ul>
       </aside>
 
-      <section className="flex min-h-0 flex-col bg-[#efeae2]">
+      <section className="flex min-h-0 min-w-0 flex-col bg-[#efeae2]">
         <header className="flex items-center gap-3 border-b border-slate-300/60 bg-[#f0f2f5] px-4 py-2.5">
           <span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-600 text-[13px] font-bold text-white">
             {(active?.contact_name ?? 'C').slice(0, 1).toUpperCase()}
@@ -217,7 +217,7 @@ export function ChatsPage({ conversations, initialId = null, onChanged }: ChatsP
             value={fromPhone}
             onChange={(event) => setFromPhone(event.target.value)}
             aria-label="Demo customer phone"
-            className="h-9 w-40 rounded-lg border border-slate-300 bg-white px-2.5 text-[13px] focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+            className="hidden h-9 w-40 rounded-lg border border-slate-300 bg-white px-2.5 text-[13px] focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600 sm:block"
           />
           <input
             value={text}

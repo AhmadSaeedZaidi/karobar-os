@@ -123,7 +123,7 @@ export function DashboardPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             <div className="hidden items-center gap-2 sm:flex">
               <span
                 className={
@@ -198,7 +198,7 @@ export function DashboardPage() {
           </div>
         )}
 
-        <div className={'min-h-0 flex-1 ' + (fillsHeight ? 'overflow-hidden' : 'overflow-y-auto')}>
+        <div className={'min-h-0 flex-1 overflow-x-hidden ' + (fillsHeight ? 'overflow-y-hidden' : 'overflow-y-auto')}>
           {tab === 'chats' && (
             <div className="mx-auto h-full max-w-[1500px] border-x border-slate-200 bg-white">
               <ChatsPage

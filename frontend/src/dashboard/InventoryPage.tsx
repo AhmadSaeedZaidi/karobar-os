@@ -215,8 +215,8 @@ export function InventoryPage({ module, approvals, version, onChanged }: Invento
                   <th className="px-4 py-2 font-semibold">SKU</th>
                   <th className="px-4 py-2 font-semibold">Item</th>
                   <th className="px-4 py-2 font-semibold">In stock</th>
-                  <th className="px-4 py-2 font-semibold">Unit</th>
-                  <th className="px-4 py-2 font-semibold">Price</th>
+                  <th className="hidden px-4 py-2 font-semibold sm:table-cell">Unit</th>
+                  <th className="hidden px-4 py-2 font-semibold sm:table-cell">Price</th>
                   <th className="px-4 py-2 font-semibold">Status</th>
                 </tr>
               </thead>
@@ -237,8 +237,12 @@ export function InventoryPage({ module, approvals, version, onChanged }: Invento
                           {formatNumber(qty)}
                         </span>
                       </td>
-                      <td className="px-4 py-2.5 text-slate-600">{text(record, 'unit')}</td>
-                      <td className="px-4 py-2.5 text-slate-600">{formatMoney(record.data['price'])}</td>
+                      <td className="hidden px-4 py-2.5 text-slate-600 sm:table-cell">
+                        {text(record, 'unit')}
+                      </td>
+                      <td className="hidden px-4 py-2.5 text-slate-600 sm:table-cell">
+                        {formatMoney(record.data['price'])}
+                      </td>
                       <td className="px-4 py-2.5">
                         <Badge tone={statusTone(record.status)}>{record.status || 'in_stock'}</Badge>
                       </td>

@@ -97,7 +97,7 @@ export function OrdersPage({ module, conversations, version, onOpenChat }: Order
                   <th className="px-4 py-2 font-semibold">Customer</th>
                   <th className="px-4 py-2 font-semibold">Total</th>
                   <th className="px-4 py-2 font-semibold">Status</th>
-                  <th className="px-4 py-2 font-semibold">Placed</th>
+                  <th className="hidden px-4 py-2 font-semibold sm:table-cell">Placed</th>
                 </tr>
               </thead>
               <tbody>
@@ -120,7 +120,7 @@ export function OrdersPage({ module, conversations, version, onOpenChat }: Order
                       <td className="px-4 py-2.5">
                         <Badge tone={statusTone(record.status)}>{record.status || 'new'}</Badge>
                       </td>
-                      <td className="px-4 py-2.5 text-slate-500">
+                      <td className="hidden px-4 py-2.5 text-slate-500 sm:table-cell">
                         {formatDate(record.data['placed_at'] ?? record.created_at)}
                       </td>
                     </tr>
