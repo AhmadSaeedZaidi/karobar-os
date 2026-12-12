@@ -1,7 +1,8 @@
-import { lazy, useMemo, useState } from 'react';
+import { lazy, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Activity,
+  Boxes,
   LayoutGrid,
   LogOut,
   MessageSquare,
@@ -22,6 +23,16 @@ import { useDashboard } from './DashboardContext';
 
 const ShopStage = lazy(() => import('../three/ShopStage'));
 
+const SHOP_KEY = 'karobar.shop-view';
+
+function prefersShop(): boolean {
+  try {
+    return window.localStorage.getItem(SHOP_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 type Section = 'modules' | 'activity' | 'conversations' | 'approvals';
 
 const TABS: Array<{ id: Section; label: string; urdu: string; icon: typeof Activity }> = [
@@ -36,6 +47,15 @@ export function DashboardPage() {
   const { state, events, loading, error, lastUpdated, paused, refresh } = useDashboard();
   const [section, setSection] = useState<Section>('modules');
   const [activeModule, setActiveModule] = useState<string | null>(null);
+  const [showShop, setShowShop] = useState(prefersShop);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SHOP_KEY, String(showShop));
+    } catch {
+      // A blocked storage does not stop the toggle working for this visit.
+    }
+  }, [showShop]);
 
   const modules = state?.modules ?? [];
   const sortedModules = useMemo(
@@ -139,6 +159,22 @@ export function DashboardPage() {
                   : 'never'}
               </span>
             </div>
+            <button
+              type="button"
+              onClick={() => setShowShop((value) => !value)}
+              aria-pressed={showShop}
+              aria-label={showShop ? 'Hide the shop view' : 'Show the shop view'}
+              className={
+                'inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-[13px] font-medium transition ' +
+                (showShop
+                  ? 'border-emerald-600 bg-emerald-50 text-emerald-800'
+                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50')
+              }
+            >
+              <Boxes size={15} className="shrink-0" />
+              <span className="hidden sm:inline">Shop view</span>
+              <span className="sm:hidden">Shop</span>
+            </button>
             <Button variant="ghost" size="sm" onClick={() => void signOut()} icon={<LogOut size={15} />}>
               Log out
             </Button>
@@ -147,40 +183,51 @@ export function DashboardPage() {
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div
-          className="relative h-[40dvh] shrink-0 overflow-hidden border-b border-slate-200 lg:h-auto lg:flex-1 lg:border-b-0 lg:border-r"
-          style={{
-            background:
-              'radial-gradient(120% 95% at 50% 10%, #faf7f0 0%, #efe8d9 55%, #ded4bf 100%)'
-          }}
+        {showShop && (
+          <div
+            className="relative h-[40dvh] shrink-0 overflow-hidden border-b border-slate-200 lg:h-auto lg:min-w-0 lg:flex-1 lg:border-b-0 lg:border-r"
+            style={{
+              background:
+                'radial-gradient(120% 95% at 50% 10%, #faf7f0 0%, #efe8d9 55%, #ded4bf 100%)'
+            }}
+          >
+            <SceneHost
+              fallback={
+                <div className="flex h-full items-center justify-center px-6 text-center text-[13px] text-slate-500">
+                  The 3D shop needs WebGL. Every module is still here in the panel.
+                </div>
+              }
+            >
+              <ShopStage
+                state={state}
+                events={events}
+                active={
+                  section === 'modules'
+                    ? currentModule?.key ?? null
+                    : section === 'conversations'
+                      ? 'phone'
+                      : section === 'approvals'
+                        ? 'bell'
+                        : null
+                }
+                onSelect={open}
+              />
+            </SceneHost>
+          </div>
+        )}
+
+        <main
+          className={
+            'min-h-0 flex-1 overflow-y-auto bg-slate-50 ' +
+            (showShop ? 'lg:w-[560px] lg:flex-none lg:border-l lg:border-slate-200 lg:bg-white' : '')
+          }
         >
-          <SceneHost
-            fallback={
-              <div className="flex h-full items-center justify-center px-6 text-center text-[13px] text-slate-500">
-                The 3D shop needs WebGL. Every module is still here in the panel.
-              </div>
+          <div
+            className={
+              'space-y-4 p-4 lg:p-6 ' + (showShop ? '' : 'mx-auto max-w-5xl')
             }
           >
-            <ShopStage
-              state={state}
-              events={events}
-              active={
-                section === 'modules'
-                  ? currentModule?.key ?? null
-                  : section === 'conversations'
-                    ? 'phone'
-                    : section === 'approvals'
-                      ? 'bell'
-                      : null
-              }
-              onSelect={open}
-            />
-          </SceneHost>
-        </div>
-
-        <main className="min-h-0 flex-1 overflow-y-auto bg-slate-50 lg:w-[448px] lg:flex-none lg:bg-white">
-          <div className="space-y-4 p-4 lg:p-5">
-            <div className="sticky top-0 z-10 -mx-4 -mt-4 bg-slate-50/95 px-4 pb-2 pt-4 backdrop-blur lg:-mx-5 lg:-mt-5 lg:bg-white/95 lg:px-5 lg:pt-5">
+            <div className="sticky top-0 z-10 -mx-4 -mt-4 bg-slate-50/95 px-4 pb-2 pt-4 backdrop-blur lg:-mx-6 lg:-mt-6 lg:bg-white/95 lg:px-6 lg:pt-6">
               <div className="flex gap-1 rounded-lg bg-slate-100 p-1">
                 {TABS.map((tab) => {
                   const Icon = tab.icon;
@@ -291,7 +338,9 @@ export function DashboardPage() {
 
             {section === 'activity' && <ActivityFeed events={events} />}
 
-            {section === 'conversations' && <ConversationsView conversations={state.conversations} />}
+            {section === 'conversations' && (
+              <ConversationsView conversations={state.conversations} compact={showShop} />
+            )}
 
             {section === 'approvals' && <ApprovalsView approvals={state.approvals} onChanged={refresh} />}
 

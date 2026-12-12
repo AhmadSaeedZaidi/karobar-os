@@ -5,7 +5,14 @@ import type { ConversationRow, MessageRow } from '../api/types';
 import { Badge, Card, EmptyState, Spinner } from '../components/ui';
 import { formatDateTime, relativeTime } from '../lib/format';
 
-export function ConversationsView({ conversations }: { conversations: ConversationRow[] }) {
+export function ConversationsView({
+  conversations,
+  compact = false
+}: {
+  conversations: ConversationRow[];
+  /** Stacks the thread list above the chat when the panel is narrow. */
+  compact?: boolean;
+}) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<MessageRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -41,7 +48,7 @@ export function ConversationsView({ conversations }: { conversations: Conversati
   }, [activeId]);
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
+    <div className={'grid min-w-0 gap-4 ' + (compact ? '' : 'lg:grid-cols-[320px_1fr]')}>
       <Card title="Recent conversations" subtitle={conversations.length + ' threads'} padded={false}>
         {conversations.length === 0 ? (
           <EmptyState
