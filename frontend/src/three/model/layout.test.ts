@@ -7,17 +7,15 @@ import {
   RAIL,
   ROOM,
   STATION,
-  fitDistance,
   placeCamera,
   pointOnRail,
   railLength,
   railParam,
   slotAt,
-  stationFront,
-  visibleWindow
+  stationFront
 } from './layout';
 
-function projectedBounds(view: { width: number; height: number; insetRight: number; insetBottom: number }) {
+function projectedBounds(view: { width: number; height: number }) {
   const camera = new THREE.PerspectiveCamera();
   placeCamera(camera, view);
   const point = new THREE.Vector3();
@@ -120,9 +118,8 @@ describe('lantern rail', () => {
 });
 
 describe('camera', () => {
-  const phone = { width: 390, height: 330, insetRight: 0, insetBottom: 0 };
-  const docked = { width: 1280, height: 800, insetRight: 448, insetBottom: 0 };
-  const sheet = { width: 390, height: 800, insetRight: 0, insetBottom: 480 };
+  const phone = { width: 390, height: 330 };
+  const desktop = { width: 832, height: 736 };
 
   it('fits the whole room in a phone viewport', () => {
     const bounds = projectedBounds(phone);
@@ -132,24 +129,18 @@ describe('camera', () => {
     expect(bounds.maxY).toBeLessThanOrEqual(1);
   });
 
-  it('keeps the room clear of a docked panel and a bottom sheet', () => {
-    const dockedBounds = projectedBounds(docked);
-    expect(dockedBounds.maxX).toBeLessThanOrEqual(1 - (2 * docked.insetRight) / docked.width);
-    expect(dockedBounds.minX).toBeGreaterThanOrEqual(-1);
-
-    const sheetBounds = projectedBounds(sheet);
-    expect(sheetBounds.minY).toBeGreaterThanOrEqual(-1 + (2 * sheet.insetBottom) / sheet.height);
-    expect(sheetBounds.maxY).toBeLessThanOrEqual(1);
+  it('fits the whole room in a desktop viewport', () => {
+    const bounds = projectedBounds(desktop);
+    expect(bounds.minX).toBeGreaterThanOrEqual(-1);
+    expect(bounds.maxX).toBeLessThanOrEqual(1);
+    expect(bounds.minY).toBeGreaterThanOrEqual(-1);
+    expect(bounds.maxY).toBeLessThanOrEqual(1);
   });
 
-  it('shifts the room into the uncovered area instead of shrinking it', () => {
-    const plain = { width: docked.width - docked.insetRight, height: docked.height, insetRight: 0, insetBottom: 0 };
-    expect(fitDistance(docked)).toBeCloseTo(fitDistance(plain), 1);
-
-    const bounds = projectedBounds(docked);
-    const window = visibleWindow(docked);
-    expect((bounds.minX + bounds.maxX) / 2).toBeCloseTo(window.centerX, 2);
-    expect((bounds.minY + bounds.maxY) / 2).toBeCloseTo(window.centerY, 2);
+  it('centres the room in the canvas', () => {
+    const bounds = projectedBounds(desktop);
+    expect((bounds.minX + bounds.maxX) / 2).toBeCloseTo(0, 2);
+    expect((bounds.minY + bounds.maxY) / 2).toBeCloseTo(0, 2);
   });
 
   it('looks into the room from the open front-right corner', () => {

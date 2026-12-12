@@ -1,7 +1,6 @@
 import { useThree } from '@react-three/fiber';
 import { useLayoutEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import type { CameraView } from '../model/layout';
 import { placeCamera } from '../model/layout';
 import type { ShopModel } from '../model/shop';
 import { CounterView } from './Counter';
@@ -18,25 +17,22 @@ export interface ShopWorldProps {
   reducedMotion: boolean;
   onSelect?: (target: string) => void;
   active?: string | null;
-  view?: CameraView;
 }
 
-/** Fits the camera to the part of the canvas that the page leaves free. */
-function CameraRig({ view }: { view?: CameraView }) {
+/** Fits the camera to the canvas. */
+function CameraRig() {
   const camera = useThree((state3d) => state3d.camera) as THREE.PerspectiveCamera;
   const size = useThree((state3d) => state3d.size);
   const invalidate = useThree((state3d) => state3d.invalidate);
-  const insetRight = view?.insetRight ?? 0;
-  const insetBottom = view?.insetBottom ?? 0;
 
   useLayoutEffect(() => {
     if (size.width < 2 || size.height < 2) {
       return;
     }
-    placeCamera(camera, { width: size.width, height: size.height, insetRight, insetBottom });
+    placeCamera(camera, { width: size.width, height: size.height });
     camera.updateProjectionMatrix();
     invalidate();
-  }, [camera, size.width, size.height, insetRight, insetBottom, invalidate]);
+  }, [camera, size.width, size.height, invalidate]);
 
   return null;
 }
@@ -69,10 +65,10 @@ function Sun() {
 }
 
 /** The whole shop, without the canvas. */
-export function ShopWorld({ model, cue, reducedMotion, onSelect, active = null, view }: ShopWorldProps) {
+export function ShopWorld({ model, cue, reducedMotion, onSelect, active = null }: ShopWorldProps) {
   return (
     <group dispose={null}>
-      <CameraRig view={view} />
+      <CameraRig />
       <hemisphereLight args={['#fffaf0', '#b9a98f', 0.9]} />
       <Sun />
       <Room />

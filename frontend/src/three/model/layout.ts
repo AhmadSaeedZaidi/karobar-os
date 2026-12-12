@@ -93,22 +93,10 @@ const ELEVATION = THREE.MathUtils.degToRad(30);
 const MARGIN = 0.97;
 const MAX_NDC_ERROR = 1e-4;
 
-/** Canvas size in CSS pixels and the part of it covered by a panel on the right or a sheet at the bottom. */
+/** Canvas size in CSS pixels. */
 export interface CameraView {
   width: number;
   height: number;
-  insetRight: number;
-  insetBottom: number;
-}
-
-/** The part of the canvas that is not covered, in normalised device coordinates. */
-export function visibleWindow(view: CameraView) {
-  return {
-    centerX: -view.insetRight / view.width,
-    centerY: view.insetBottom / view.height,
-    halfWidth: 1 - view.insetRight / view.width,
-    halfHeight: 1 - view.insetBottom / view.height
-  };
 }
 
 const direction = new THREE.Vector3(
@@ -132,11 +120,7 @@ const up = new THREE.Vector3();
 function aim(camera: THREE.PerspectiveCamera, target: THREE.Vector3, distance: number, view: CameraView): void {
   camera.fov = CAMERA_FOV;
   camera.aspect = view.width / view.height;
-  if (view.insetRight > 0 || view.insetBottom > 0) {
-    camera.setViewOffset(view.width, view.height, view.insetRight / 2, view.insetBottom / 2, view.width, view.height);
-  } else {
-    camera.clearViewOffset();
-  }
+  camera.updateProjectionMatrix();
   camera.position.copy(direction).multiplyScalar(distance).add(target);
   camera.lookAt(target);
   camera.updateMatrixWorld();
@@ -160,13 +144,9 @@ function measure(): void {
 
 function fits(target: THREE.Vector3, distance: number, view: CameraView): boolean {
   aim(scratch, target, distance, view);
-  const window = visibleWindow(view);
   for (const [x, y, z] of corners) {
     probe.set(x, y, z).project(scratch);
-    if (
-      Math.abs(probe.x - window.centerX) > window.halfWidth * MARGIN ||
-      Math.abs(probe.y - window.centerY) > window.halfHeight * MARGIN
-    ) {
+    if (Math.abs(probe.x) > MARGIN || Math.abs(probe.y) > MARGIN) {
       return false;
     }
   }
@@ -187,17 +167,16 @@ function solveDistance(target: THREE.Vector3, view: CameraView): number {
   return far;
 }
 
-/** The point the camera looks at so that the room sits centred in the uncovered part of the canvas. */
+/** The point the camera looks at so that the room sits centred in the canvas. */
 function solveTarget(view: CameraView): THREE.Vector3 {
   const target = new THREE.Vector3(ROOM.width / 2, ROOM.height * 0.45, ROOM.depth / 2);
-  const window = visibleWindow(view);
   const tangent = Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV / 2));
   for (let pass = 0; pass < 8; pass += 1) {
     const distance = solveDistance(target, view);
     aim(scratch, target, distance, view);
     measure();
-    const shiftX = (bounds.minX + bounds.maxX) / 2 - window.centerX;
-    const shiftY = (bounds.minY + bounds.maxY) / 2 - window.centerY;
+    const shiftX = (bounds.minX + bounds.maxX) / 2;
+    const shiftY = (bounds.minY + bounds.maxY) / 2;
     if (Math.abs(shiftX) < MAX_NDC_ERROR && Math.abs(shiftY) < MAX_NDC_ERROR) {
       break;
     }
@@ -209,12 +188,7 @@ function solveTarget(view: CameraView): THREE.Vector3 {
   return target;
 }
 
-/** The camera distance at which the whole room fits in the uncovered part of the canvas. */
-export function fitDistance(view: CameraView): number {
-  return solveDistance(solveTarget(view), view);
-}
-
-/** Positions the camera so that the whole room fits in the uncovered part of the canvas. */
+/** Positions the camera so that the whole room fits in the canvas. */
 export function placeCamera(camera: THREE.PerspectiveCamera, view: CameraView): void {
   const target = solveTarget(view);
   aim(camera, target, solveDistance(target, view), view);
