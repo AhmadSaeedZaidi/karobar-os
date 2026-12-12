@@ -69,8 +69,6 @@ class MiniMaxProvider:
         max_tokens: int,
     ) -> LLMResponse:
         media_type = mime_type or "image/png"
-        if "/" in media_type:
-            media_type = media_type.split("/", 1)[1]
         content = [
             {
                 "type": "image",
