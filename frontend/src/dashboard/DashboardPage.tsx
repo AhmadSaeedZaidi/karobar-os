@@ -12,6 +12,7 @@ import {
 import { logout } from '../api/client';
 import { SceneHost } from '../components/SceneHost';
 import { Badge, Button, Card, EmptyState, Spinner } from '../components/ui';
+import { URDU } from '../lib/roman-urdu';
 import { ActivityFeed } from './ActivityFeed';
 import { ApprovalsView } from './ApprovalsView';
 import { ConversationsView } from './ConversationsView';
@@ -23,11 +24,11 @@ const ShopStage = lazy(() => import('../three/ShopStage'));
 
 type Section = 'modules' | 'activity' | 'conversations' | 'approvals';
 
-const TABS: Array<{ id: Section; label: string; icon: typeof Activity }> = [
-  { id: 'modules', label: 'Modules', icon: LayoutGrid },
-  { id: 'activity', label: 'Activity', icon: Activity },
-  { id: 'conversations', label: 'Chats', icon: MessageSquare },
-  { id: 'approvals', label: 'Approvals', icon: ShieldAlert }
+const TABS: Array<{ id: Section; label: string; urdu: string; icon: typeof Activity }> = [
+  { id: 'modules', label: 'Modules', urdu: URDU.modules, icon: LayoutGrid },
+  { id: 'activity', label: 'Activity', urdu: URDU.activity, icon: Activity },
+  { id: 'conversations', label: 'Chats', urdu: URDU.chats, icon: MessageSquare },
+  { id: 'approvals', label: 'Approvals', urdu: URDU.approvals, icon: ShieldAlert }
 ];
 
 export function DashboardPage() {
@@ -106,7 +107,7 @@ export function DashboardPage() {
               K
             </span>
             <div className="min-w-0">
-              <p className="truncate text-[15px] font-semibold text-slate-900">{business.name}</p>
+              <p className="truncate text-[16px] font-semibold text-slate-900">{business.name}</p>
               <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                 {business.template_key && <Badge tone="emerald">{business.template_key}</Badge>}
                 <Badge tone={channel ? 'emerald' : 'amber'}>
@@ -124,10 +125,10 @@ export function DashboardPage() {
                   (error ? 'bg-red-500' : paused ? 'bg-amber-500' : 'bg-emerald-500 animate-pulse')
                 }
               />
-              <span className="text-[13px] font-medium text-slate-600">
+              <span className="text-[14px] font-medium text-slate-600">
                 {error ? 'Disconnected' : paused ? 'Paused' : 'Live'}
               </span>
-              <span className="text-[12px] text-slate-400">
+              <span className="text-[13px] text-slate-400">
                 updated{' '}
                 {lastUpdated
                   ? lastUpdated.toLocaleTimeString('en-GB', {
@@ -190,17 +191,27 @@ export function DashboardPage() {
                       type="button"
                       onClick={() => setSection(tab.id)}
                       className={
-                        'flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[12px] font-medium transition ' +
+                        'flex flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-2 py-2 font-medium transition ' +
                         (active
                           ? 'bg-white text-slate-900 shadow-sm'
                           : 'text-slate-600 hover:text-slate-900')
                       }
                     >
-                      <Icon size={14} className="shrink-0" />
-                      <span className="truncate">{tab.label}</span>
-                      {tab.id === 'approvals' && pendingApprovals.length > 0 && (
-                        <Badge tone="amber">{pendingApprovals.length}</Badge>
-                      )}
+                      <span className="flex items-center gap-1.5">
+                        <Icon size={14} className="shrink-0" />
+                        <span className="truncate text-[13px]">{tab.label}</span>
+                        {tab.id === 'approvals' && pendingApprovals.length > 0 && (
+                          <Badge tone="amber">{pendingApprovals.length}</Badge>
+                        )}
+                      </span>
+                      <span
+                        className={
+                          'truncate text-[10px] font-normal ' +
+                          (active ? 'text-emerald-700' : 'text-slate-500')
+                        }
+                      >
+                        {tab.urdu}
+                      </span>
                     </button>
                   );
                 })}
@@ -226,7 +237,7 @@ export function DashboardPage() {
                         setActiveModule(module.key);
                       }}
                       className={
-                        'shrink-0 rounded-lg border px-3 py-1.5 text-[13px] font-medium transition ' +
+                        'shrink-0 rounded-lg border px-3 py-1.5 text-[14px] font-medium transition ' +
                         (active
                           ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
                           : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400')
@@ -243,10 +254,10 @@ export function DashboardPage() {
               <>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h1 className="text-xl font-bold tracking-tight text-slate-900">
+                    <h1 className="text-2xl font-bold tracking-tight text-slate-900">
                       {currentModule.title}
                     </h1>
-                    <p className="mt-0.5 text-[13px] text-slate-500">
+                    <p className="mt-0.5 text-[14px] text-slate-500">
                       {currentModule.kind === 'board' ? 'Board view' : 'Table view'} ·{' '}
                       {currentModule.fields.filter((field) => field.show).length} columns
                     </p>

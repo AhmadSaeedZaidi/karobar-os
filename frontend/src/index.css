@@ -9,8 +9,8 @@
 
   body {
     @apply bg-slate-50 text-slate-900 antialiased;
-    font-size: 0.875rem;
-    line-height: 1.45;
+    font-size: 0.9375rem;
+    line-height: 1.5;
   }
 
   :focus-visible {

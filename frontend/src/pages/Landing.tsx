@@ -1,20 +1,24 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, MessageSquare, LayoutDashboard, Sparkles, ShieldCheck, Check } from 'lucide-react';
+import { URDU } from '../lib/roman-urdu';
 
 const steps = [
   {
     title: 'Attach your WhatsApp number',
     body: 'Point Karobar OS at the WhatsApp Business number your customers already message. No migration, no new app for your team.',
+    urdu: URDU.stepAttach,
     icon: MessageSquare
   },
   {
     title: 'Choose your business template',
     body: 'Kiriana, clinic, boutique or services. Your pick decides which modules, agent tools and demo records the system builds.',
+    urdu: URDU.stepTemplate,
     icon: LayoutDashboard
   },
   {
     title: 'Automation goes live',
     body: 'An AI agent answers on WhatsApp, writes to your records, and asks you before anything risky. You watch it work in the dashboard.',
+    urdu: URDU.stepLive,
     icon: Sparkles
   }
 ];
@@ -73,10 +77,13 @@ export function Landing() {
           <h1 className="mt-6 text-5xl font-bold leading-[1.08] tracking-tight text-slate-900 sm:text-6xl">
             Your WhatsApp number, run as a business.
           </h1>
-          <p className="mt-6 max-w-2xl text-lg leading-relaxed text-slate-600">
+          <p className="mt-6 max-w-2xl text-[19px] leading-relaxed text-slate-600">
             Karobar OS turns a WhatsApp Business number into a working back office. Attach the number,
             choose the template that matches your trade, and the system builds your agent, its tools,
             your dashboard and your records — then keeps them running while you sell.
+          </p>
+          <p className="mt-4 max-w-2xl text-[16px] font-medium leading-relaxed text-emerald-700">
+            {URDU.heroLine}
           </p>
           <div className="mt-9 flex flex-wrap items-center gap-3">
             <Link
@@ -117,8 +124,9 @@ export function Landing() {
                   </span>
                   <step.icon size={20} className="text-slate-400" />
                 </div>
-                <h3 className="mt-4 text-[17px] font-semibold text-slate-900">{step.title}</h3>
-                <p className="mt-2 text-[14px] leading-relaxed text-slate-600">{step.body}</p>
+                <h3 className="mt-4 text-[18px] font-semibold text-slate-900">{step.title}</h3>
+                <p className="mt-2 text-[15px] leading-relaxed text-slate-600">{step.body}</p>
+                <p className="mt-2 text-[14px] font-medium text-emerald-700">{step.urdu}</p>
               </li>
             ))}
           </ol>
@@ -133,8 +141,8 @@ export function Landing() {
           {pillars.map((pillar) => (
             <div key={pillar.title} className="rounded-xl border border-slate-200 bg-white p-6">
               <pillar.icon size={22} className="text-emerald-600" />
-              <h3 className="mt-4 text-[17px] font-semibold text-slate-900">{pillar.title}</h3>
-              <p className="mt-2 text-[14px] leading-relaxed text-slate-600">{pillar.body}</p>
+              <h3 className="mt-4 text-[18px] font-semibold text-slate-900">{pillar.title}</h3>
+              <p className="mt-2 text-[15px] leading-relaxed text-slate-600">{pillar.body}</p>
             </div>
           ))}
         </div>
